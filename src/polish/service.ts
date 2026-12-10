@@ -1,4 +1,5 @@
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import { remoteErrorOf, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
@@ -53,7 +54,7 @@ type AgentDefaultModelService = {
 }
 
 export class PolishService extends TypertRemoteService {
-  static inject = ['llm']
+  static inject = ['llm', 'credentials']
   private settingsMigrationAttempted = false
   private readonly whisperCapabilities: WhisperAccelerationCapabilities
   private whisperAvailability: { variant: WhisperAccelerationId; expiresAt: number; value: Promise<boolean> } | undefined
@@ -339,8 +340,13 @@ export class PolishService extends TypertRemoteService {
       const model = cloudAsrModelFor(settings)
       // A provider without a model field (DeepSeek ASR) has no model requirement.
       if (providerEntry.modelField !== undefined && model === '') throw new EarsError(EARS_ERROR_CODES.asrModelNotConfigured, 'The cloud ASR model is not configured')
-      const credential = cloudAsrCredentialFor(settings)
-      if (providerEntry.apiKeyRequired && credential === '') throw new EarsError(EARS_ERROR_CODES.asrApiKeyNotConfigured, 'The cloud ASR API key is not configured')
+      // The DeepSeek chat-key switch replaces the standalone ASR key with the
+      // dsh chat credential, so the empty-key guard must not run in that mode.
+      const useChatCredential = providerEntry.protocol === 'deepseek-asr' && settings.cloudAsrDeepseekUseChatKey
+      const credential = useChatCredential
+        ? await this.resolveDeepseekChatCredential()
+        : cloudAsrCredentialFor(settings)
+      if (providerEntry.apiKeyRequired && !useChatCredential && credential === '') throw new EarsError(EARS_ERROR_CODES.asrApiKeyNotConfigured, 'The cloud ASR API key is not configured')
       if (providerEntry.protocol === 'deepseek-asr') {
         const text = await transcribeDeepSeekAsr({
           audio,
@@ -802,7 +808,31 @@ export class PolishService extends TypertRemoteService {
   }
 
   private async cloudAsrIsAvailable(settings: EarsSettings): Promise<boolean> {
+    // The chat-key switch replaces the standalone ASR key, so readiness follows
+    // the dsh chat credential instead of the (deliberately empty) provider key.
+    if (settings.cloudAsrProvider === 'deepseek' && settings.cloudAsrDeepseekUseChatKey) {
+      try {
+        const resolved = await this.ctx.credentials.resolve(credentialRef('DEEPSEEK_API_KEY'))
+        return (resolved?.value.trim() ?? '') !== ''
+      } catch {
+        return false
+      }
+    }
     return isCloudAsrReady(settings)
+  }
+
+  /**
+   * Resolve the dsh chat DeepSeek API key when the user opted to reuse it for
+   * ASR. Credentials are resolved per operation so a changed key reaches the
+   * next transcription without a restart.
+   */
+  private async resolveDeepseekChatCredential(): Promise<string> {
+    const resolved = await this.ctx.credentials.resolve(credentialRef('DEEPSEEK_API_KEY'))
+    const value = resolved?.value.trim()
+    if (value === undefined || value === '') {
+      throw new EarsError(EARS_ERROR_CODES.asrApiKeyNotConfigured, 'The chat DeepSeek API key is not configured')
+    }
+    return value
   }
 }
 

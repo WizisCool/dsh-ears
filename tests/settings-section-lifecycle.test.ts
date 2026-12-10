@@ -16,6 +16,7 @@ vi.mock('react', () => ({
 }))
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+  Checkbox: ({ label }: { label?: unknown }) => ({ type: 'span', props: { children: label } }),
   IconChevronDownOutlineRegular: () => null,
   Input: () => null,
   Menu: ({ anchor }: { anchor: unknown }) => anchor,
@@ -43,6 +44,8 @@ const cardState: EarsCardState = {
   localWhisperAcceleration: field('default'),
   localWhisperLanguage: field(''),
   cloudAsrProvider: field('groq'),
+  cloudAsrDeepseekApiKey: field(''),
+  cloudAsrDeepseekUseChatKey: field('off'),
   cloudAsrGroqApiKey: field(''),
   cloudAsrGroqApiKeyConfigured: false,
   cloudAsrGroqApiKeyClearPending: false,
@@ -280,6 +283,83 @@ describe('EarsSettingsSection lifecycle', () => {
     expect(checkingRow).toBeDefined()
     expect(checkingRow?.props?.role).toBeUndefined()
     expect(String(checkingRow?.props?.className ?? '')).not.toContain('invalid')
+  })
+
+  it('shows the chat-key switch for DeepSeek and hides the API key row while it is on', () => {
+    reactMocks.useEffect.mockClear()
+    const prepareState = () => {
+      reactMocks.useState.mockReset()
+      reactMocks.useState
+        .mockImplementationOnce(() => ['recognition', vi.fn()])
+        .mockImplementation((initial) => [initial, vi.fn()])
+    }
+
+    const renderDeepseekCard = (useChatKey: 'on' | 'off') => EarsSettingsSection({
+      useEarsCard: (selector) => selector({
+        ...cardState,
+        asrBackend: field('cloud-openai'),
+        cloudAsrProvider: field('deepseek'),
+        cloudAsrDeepseekUseChatKey: field(useChatKey)
+      }),
+      useEarsRoutes: (selector) => selector({ status: 'ready', routes: [] }),
+      useEarsReasoning: (selector) => selector({ status: 'ready', efforts: [] }),
+      useEarsWhisper: (selector) => selector({
+        status: 'ready',
+        state: {
+          runtimeAvailable: false,
+          downloaded: false,
+          downloading: false,
+          progress: null,
+          bytes: null,
+          totalBytes: null,
+          error: null
+        }
+      }),
+      useEarsCloudModels: (selector) => selector({ status: 'ready', view: { status: 'unsupported' } }),
+      earsT: (key) => localeEn[key],
+      edit: vi.fn(),
+      setApiKey: vi.fn(),
+      clearApiKey: vi.fn(),
+      undoClearApiKey: vi.fn(),
+      setCustomApiKey: vi.fn(),
+      clearCustomApiKey: vi.fn(),
+      undoClearCustomApiKey: vi.fn(),
+      setBailianApiKey: vi.fn(),
+      clearBailianApiKey: vi.fn(),
+      undoClearBailianApiKey: vi.fn(),
+      setTencentSecretKey: vi.fn(),
+      clearTencentSecretKey: vi.fn(),
+      undoClearTencentSecretKey: vi.fn(),
+      setSiliconFlowApiKey: vi.fn(),
+      clearSiliconFlowApiKey: vi.fn(),
+      undoClearSiliconFlowApiKey: vi.fn(),
+      setVolcengineApiKey: vi.fn(),
+      clearVolcengineApiKey: vi.fn(),
+      undoClearVolcengineApiKey: vi.fn(),
+      setDeepseekApiKey: vi.fn(),
+      clearDeepseekApiKey: vi.fn(),
+      undoClearDeepseekApiKey: vi.fn(),
+      flush: vi.fn(),
+      retryCloudModels: vi.fn(),
+      downloadModel: vi.fn(),
+      cancelModel: vi.fn(),
+      deleteModel: vi.fn(),
+      loadAbout: vi.fn(async () => null),
+      checkForUpdate: vi.fn(async () => ({ status: 'unpublished' as const, installed: '0.1.0', latest: null, updateCommand: 'dsh plugin --profile web add dsh-ears' }))
+    })
+
+    prepareState()
+    const offText = textContent(renderHostElements(renderDeepseekCard('off')))
+    expect(offText).toContain(localeEn.deepseekUseChatKey)
+    // The standalone key row is rendered next to the switch while it is off.
+    expect(offText).toContain(localeEn.cloudKeyHint)
+
+    prepareState()
+    const onText = textContent(renderHostElements(renderDeepseekCard('on')))
+    expect(onText).toContain(localeEn.deepseekUseChatKey)
+    // The standalone key row disappears while the chat key is reused; the
+    // switch label itself is the only remaining "API key" text.
+    expect(onText).not.toContain(localeEn.cloudKeyHint)
   })
 })
 

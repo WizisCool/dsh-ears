@@ -108,6 +108,12 @@ describe('settings Remote contract', () => {
     expect(earsSettingsPatchSchema.parse({ polishPrompt: 'Polish like a friend.' })).toEqual({ polishPrompt: 'Polish like a friend.' })
   })
 
+  it('accepts the DeepSeek chat-key switch as a boolean patch field', () => {
+    expect(earsSettingsPatchSchema.parse({ cloudAsrDeepseekUseChatKey: true })).toEqual({ cloudAsrDeepseekUseChatKey: true })
+    expect(earsSettingsPatchSchema.parse({ cloudAsrDeepseekUseChatKey: false })).toEqual({ cloudAsrDeepseekUseChatKey: false })
+    expect(() => earsSettingsPatchSchema.parse({ cloudAsrDeepseekUseChatKey: 'on' })).toThrow()
+  })
+
   it('accepts cloud provider and write-only key patch fields', () => {
     expect(earsSettingsPatchSchema.parse({ cloudAsrProvider: 'groq', cloudAsrGroqApiKey: 'gsk_test' })).toEqual({
       cloudAsrProvider: 'groq',
@@ -205,7 +211,8 @@ describe('settings Remote contract', () => {
         polishProvider: '',
         polishModel: '',
         polishReasoningEffort: '',
-        polishPrompt: ''
+        polishPrompt: '',
+        cloudAsrDeepseekUseChatKey: true
       },
       cloudAsrGroqApiKeyConfigured: false,
       cloudAsrDeepgramApiKeyConfigured: false,
@@ -218,6 +225,7 @@ describe('settings Remote contract', () => {
       overridden: []
     })
     expect(parsed.settings.maxRecordingSeconds).toBe(120)
+    expect(parsed.settings.cloudAsrDeepseekUseChatKey).toBe(true)
     expect(parsed.defaultPolishRoute).toEqual({ provider: 'deepseek-official', model: 'deepseek-v4-flash', reasoningEffort: 'high' })
     expect(parsed.recoveredSettingsFields).toEqual(['cloudAsrProvider'])
   })
@@ -271,6 +279,7 @@ describe('settings Remote contract', () => {
     expect(parsed.settings.cloudAsrDeepgramModel).toBe('nova-3')
     expect(parsed.settings.cloudAsrDeepgramService).toBe('recording-file')
     expect(parsed.cloudAsrDeepgramApiKeyConfigured).toBe(false)
+    expect(parsed.settings.cloudAsrDeepseekUseChatKey).toBe(false)
   })
 
   it('keeps Host and Client Remote descriptors aligned', () => {

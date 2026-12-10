@@ -12,7 +12,7 @@ export function cloudAsrModelField(provider: string): CloudAsrModelField | undef
 
 export function parseSettingsField(field: FieldName, text: string): unknown {
   if (field === 'maxRecordingSeconds') return Number(text)
-  if (field === 'polishingEnabled' || field === 'voiceShortcutEnabled' || field === 'voiceSoundsEnabled') return text === 'on'
+  if (field === 'polishingEnabled' || field === 'voiceShortcutEnabled' || field === 'voiceSoundsEnabled' || field === 'cloudAsrDeepseekUseChatKey') return text === 'on'
   return text
 }
 
@@ -29,7 +29,7 @@ export function isSettingsFieldInvalid(field: FieldName, text: string): boolean 
     return false
   }
   if (field === 'settingsDisplayName') return !(SETTINGS_DISPLAY_NAME_IDS as readonly string[]).includes(text)
-  if (field === 'polishingEnabled' || field === 'voiceShortcutEnabled' || field === 'voiceSoundsEnabled') return text !== 'on' && text !== 'off'
+  if (field === 'polishingEnabled' || field === 'voiceShortcutEnabled' || field === 'voiceSoundsEnabled' || field === 'cloudAsrDeepseekUseChatKey') return text !== 'on' && text !== 'off'
   if (field === 'voiceShortcut') return shortcutRejectReason(text) !== null
   if (text.trim() === '') return false
   const value = Number(text)

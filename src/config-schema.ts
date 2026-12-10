@@ -95,7 +95,8 @@ export const EarsSettingsSchema = s.object({
       language: s.string().default(DEFAULT_CLOUD_ASR_SETTINGS.volcengine.language).description('Recognition language; leave empty for the default Chinese/English recognition').loose().volatile()
     }).description('Volcengine cloud ASR').collapse(),
     deepseek: s.object({
-      apiKey: s.string().role('secret').default(DEFAULT_CLOUD_ASR_SETTINGS.deepseek.apiKey).description('DeepSeek ASR API key').loose().volatile()
+      apiKey: s.string().role('secret').default(DEFAULT_CLOUD_ASR_SETTINGS.deepseek.apiKey).description('DeepSeek ASR API key').loose().volatile(),
+      useChatKey: s.boolean().default(DEFAULT_CLOUD_ASR_SETTINGS.deepseek.useChatKey).description('Reuse the dsh chat DeepSeek API key for ASR instead of a separate ASR key').loose().volatile()
     }).description('DeepSeek cloud ASR').collapse()
   }).description('Cloud ASR provider credentials and models').collapse(),
   polishing: s.object({

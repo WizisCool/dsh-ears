@@ -41,9 +41,13 @@ export interface VolcengineSettings {
   language: string
 }
 
-/** DeepSeek ASR needs only an API key: language detection and the model are fixed. */
+/**
+ * DeepSeek ASR needs only an API key: language detection and the model are
+ * fixed. The key can come from the dsh chat credential instead.
+ */
 export interface DeepseekSettings {
   apiKey: string
+  useChatKey: boolean
 }
 
 export interface CloudAsrSettings {
@@ -73,7 +77,7 @@ export const DEFAULT_CLOUD_ASR_SETTINGS: CloudAsrSettings = Object.freeze({
     recordingModel: VOLCENGINE_RECORDING_DEFAULT_MODEL,
     language: ''
   }),
-  deepseek: Object.freeze({ apiKey: '' })
+  deepseek: Object.freeze({ apiKey: '', useChatKey: false })
 })
 
 export function isHttpEndpoint(value: string): boolean {

@@ -40,6 +40,7 @@ const CURRENT_STORED_FIELD_MAPPINGS: readonly StoredFieldMapping[] = [
     field: definition.field,
     path: ['cloudAsr', provider.storageKey, definition.storageKey]
   }))),
+  { field: 'cloudAsrDeepseekUseChatKey', path: ['cloudAsr', 'deepseek', 'useChatKey'] },
   { field: 'polishingEnabled', path: ['polishing', 'enabled'] },
   { field: 'polishProvider', path: ['polishing', 'provider'] },
   { field: 'polishModel', path: ['polishing', 'model'] },
@@ -308,7 +309,12 @@ export function normalizeStoredEarsSettings(raw: unknown): StoredEarsSettings {
         language: ownText(volcengineSlot, 'language') ?? DEFAULT_CLOUD_ASR_SETTINGS.volcengine.language
       },
       deepseek: {
-        apiKey: ownText(deepseekSlot, 'apiKey') ?? DEFAULT_CLOUD_ASR_SETTINGS.deepseek.apiKey
+        apiKey: ownText(deepseekSlot, 'apiKey') ?? DEFAULT_CLOUD_ASR_SETTINGS.deepseek.apiKey,
+        useChatKey: firstDefinedBoolean(
+          ownBoolean(deepseekSlot, 'useChatKey'),
+          ownBoolean(record, 'cloudAsrDeepseekUseChatKey'),
+          DEFAULT_CLOUD_ASR_SETTINGS.deepseek.useChatKey
+        )
       }
     },
     polishing: {
@@ -355,7 +361,8 @@ export function flattenStoredSettings(raw: unknown): EarsSettings {
     polishProvider: stored.polishing.provider,
     polishModel: stored.polishing.model,
     polishReasoningEffort: stored.polishing.reasoningEffort,
-    polishPrompt: stored.polishing.prompt
+    polishPrompt: stored.polishing.prompt,
+    cloudAsrDeepseekUseChatKey: stored.cloudAsr.deepseek.useChatKey
   } as EarsSettings
   for (const provider of CLOUD_ASR_PROVIDERS) {
     const slot = stored.cloudAsr[provider.storageKey] as unknown as Record<string, unknown>
@@ -415,6 +422,10 @@ function buildCloudAsrSlots(settings: EarsSettings): CloudAsrSettings {
     }
     cloudAsr[provider.storageKey] = slot
   }
+  // The chat-key switch is a standalone boolean, not a registry field: fold it
+  // into the DeepSeek slot so the canonical document carries it as well.
+  const deepseekSlot = cloudAsr.deepseek
+  if (deepseekSlot !== undefined) deepseekSlot.useChatKey = settings.cloudAsrDeepseekUseChatKey
   return cloudAsr as unknown as CloudAsrSettings
 }
 

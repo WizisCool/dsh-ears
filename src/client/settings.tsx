@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 import type { ChangeEvent, ReactNode } from 'react'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
-import { IconChevronDownOutlineRegular, Input, Menu, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Checkbox, IconChevronDownOutlineRegular, Input, Menu, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import Github from '@thesvg/react/github'
 import {
   AlibabaCloudIcon,
@@ -391,6 +391,17 @@ function RowField({ label, hint, invalid, alert, warn, wide = false, children }:
   )
 }
 
+function CheckboxRow({ label, hint, checked, disabled, onChange }: { label: string; hint: string; checked: boolean; disabled: boolean; onChange: (next: boolean) => void }) {
+  return (
+    <div className={styles.row}>
+      <div className={styles.rowText}>
+        <Checkbox checked={checked} disabled={disabled} onChange={onChange} label={label} />
+        <div className={styles.rowDesc}>{hint}</div>
+      </div>
+    </div>
+  )
+}
+
 const SHORTCUT_PLATFORM: 'mac' | 'win' | 'linux' = (() => {
   const raw = typeof navigator === 'undefined' ? '' : ((navigator as { userAgentData?: { platform?: string } }).userAgentData?.platform ?? navigator.platform ?? '')
   const platform = raw.toLowerCase()
@@ -479,11 +490,23 @@ function CloudProviderFields({ provider, state, models, disabled, edit, setCrede
     // cluster deterministic when the selector returns to standard API.
     if (field === 'cloudAsrMimoService' && value === 'api') edit('cloudAsrMimoCluster', MIMO_ASR_DEFAULT_CLUSTER)
   }
+  // DeepSeek may reuse the dsh chat API key instead of a separate ASR key.
+  const useChatKey = entry.id === 'deepseek' && state.cloudAsrDeepseekUseChatKey.text === 'on'
 
   return <>
+    {entry.id === 'deepseek' ? (
+      <CheckboxRow
+        label={t('deepseekUseChatKey')}
+        hint={t('deepseekUseChatKeyHint')}
+        checked={useChatKey}
+        disabled={disabled}
+        onChange={(next) => edit('cloudAsrDeepseekUseChatKey', next ? 'on' : 'off')}
+      />
+    ) : null}
     {entry.fields.map((definition) => {
       const definitionState = state[definition.field] as { text: string; invalid: boolean }
       if (definition.visibleWhen !== undefined && (state[definition.visibleWhen.field] as { text: string }).text !== definition.visibleWhen.equals) return null
+      if (entry.id === 'deepseek' && definition.kind === 'credential' && useChatKey) return null
       const label = t(definition.labelKey as LocaleKey)
       const hint = t(definition.hintKey as LocaleKey)
       if (definition.kind === 'credential') {

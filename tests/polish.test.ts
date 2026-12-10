@@ -7,6 +7,7 @@ import { transcribeDashScopeAsr } from '../src/asr/dashscope-asr.js'
 import { transcribeMimoAsr } from '../src/asr/mimo-asr.js'
 import { disposeWhisperRuntime, isWhisperAvailable, transcribeWithWhisper, withWhisperModelContextReleased, WhisperRestartRequiredError } from '../src/asr/local-whisper.js'
 import { transcribeOpenAICompatible } from '../src/asr/openai-compatible.js'
+import { transcribeDeepSeekAsr } from '../src/asr/deepseek-asr.js'
 import { EARS_ERROR_CODES } from '../src/errors.js'
 import { POLISH_OUTPUT_GUARD, POLISH_SYSTEM_PROMPT, polishUserText, resolvePolishSystemPrompt } from '../src/polish/prompts.js'
 import { PolishService } from '../src/polish/service.js'
@@ -55,6 +56,10 @@ vi.mock('../src/asr/openai-compatible.js', () => ({
 vi.mock('../src/asr/mimo-asr.js', () => ({
   transcribeMimoAsr: vi.fn(),
   mimoEndpoint: vi.fn((service: string) => service === 'token-plan' ? 'https://token-plan-cn.xiaomimimo.com/v1/chat/completions' : 'https://api.xiaomimimo.com/v1/chat/completions')
+}))
+
+vi.mock('../src/asr/deepseek-asr.js', () => ({
+  transcribeDeepSeekAsr: vi.fn()
 }))
 
 type FakeSettingsScope = {
@@ -611,6 +616,7 @@ describe('PolishService', () => {
     const context = new Context()
     context.provide('llm', {} as never)
     context.provide('settings', settings as never)
+    context.provide('credentials', fakeCredentials() as never)
     const fiber = await context.plugin(PolishService)
     fibers.push(fiber)
     const service = context.get('dshEarsPolish')
@@ -643,6 +649,7 @@ describe('PolishService', () => {
     const context = new Context()
     context.provide('llm', {} as never)
     context.provide('settings', settings as never)
+    context.provide('credentials', fakeCredentials() as never)
     const fiber = await context.plugin(PolishService)
     fibers.push(fiber)
     const service = context.get('dshEarsPolish')
@@ -675,6 +682,7 @@ describe('PolishService', () => {
     const context = new Context()
     context.provide('llm', {} as never)
     context.provide('settings', settings as never)
+    context.provide('credentials', fakeCredentials() as never)
     const fiber = await context.plugin(PolishService)
     fibers.push(fiber)
     const service = context.get('dshEarsPolish')
@@ -696,6 +704,7 @@ describe('PolishService', () => {
     const context = new Context()
     context.provide('llm', {} as never)
     context.provide('settings', settings as never)
+    context.provide('credentials', fakeCredentials() as never)
     const fiber = await context.plugin(PolishService)
     fibers.push(fiber)
     const service = context.get('dshEarsPolish')
@@ -717,6 +726,7 @@ describe('PolishService', () => {
     const context = new Context()
     context.provide('llm', {} as never)
     context.provide('settings', settings as never)
+    context.provide('credentials', fakeCredentials() as never)
     const fiber = await context.plugin(PolishService)
     fibers.push(fiber)
     const service = context.get('dshEarsPolish')
@@ -733,6 +743,36 @@ describe('PolishService', () => {
       cloudAsrCustomEndpoint: 'https://asr.example.test/audio/transcriptions',
       cloudAsrGroqModel: ''
     })
+    const fiber = await context.plugin(PolishService)
+    fibers.push(fiber)
+
+    const backends = await context.get('dshEarsPolish')?.listAsrBackends()
+    expect(backends?.find((backend) => backend.id === 'cloud-openai')?.available).toBe(false)
+  })
+
+  it('reports cloud DeepSeek as available when the chat-key switch resolves a credential', async () => {
+    const context = createContext({}, {
+      ...DEFAULT_EARS_SETTINGS,
+      asrBackend: 'cloud-openai',
+      cloudAsrProvider: 'deepseek',
+      cloudAsrDeepseekApiKey: '',
+      cloudAsrDeepseekUseChatKey: true
+    }, { resolve: async () => ({ value: 'sk-chat', source: 'env' }) })
+    const fiber = await context.plugin(PolishService)
+    fibers.push(fiber)
+
+    const backends = await context.get('dshEarsPolish')?.listAsrBackends()
+    expect(backends?.find((backend) => backend.id === 'cloud-openai')?.available).toBe(true)
+  })
+
+  it('reports cloud DeepSeek as unavailable when the chat credential is missing', async () => {
+    const context = createContext({}, {
+      ...DEFAULT_EARS_SETTINGS,
+      asrBackend: 'cloud-openai',
+      cloudAsrProvider: 'deepseek',
+      cloudAsrDeepseekApiKey: '',
+      cloudAsrDeepseekUseChatKey: true
+    }, { resolve: async () => undefined })
     const fiber = await context.plugin(PolishService)
     fibers.push(fiber)
 
@@ -827,6 +867,7 @@ describe('PolishService', () => {
 
     const groqContext = new Context()
     groqContext.provide('llm', {} as never)
+    groqContext.provide('credentials', fakeCredentials() as never)
     groqContext.provide('settings', createFakeSettingsForms({
       stored: settingsDocument({
         ...DEFAULT_EARS_SETTINGS,
@@ -846,6 +887,7 @@ describe('PolishService', () => {
 
     const customContext = new Context()
     customContext.provide('llm', {} as never)
+    customContext.provide('credentials', fakeCredentials() as never)
     customContext.provide('settings', createFakeSettingsForms({
       stored: settingsDocument({
         ...DEFAULT_EARS_SETTINGS,
@@ -865,6 +907,7 @@ describe('PolishService', () => {
 
     const bailianContext = new Context()
     bailianContext.provide('llm', {} as never)
+    bailianContext.provide('credentials', fakeCredentials() as never)
     bailianContext.provide('settings', createFakeSettingsForms({
       stored: settingsDocument({
         ...DEFAULT_EARS_SETTINGS,
@@ -887,6 +930,7 @@ describe('PolishService', () => {
     mimo.mockResolvedValue('mimo result')
     const mimoContext = new Context()
     mimoContext.provide('llm', {} as never)
+    mimoContext.provide('credentials', fakeCredentials() as never)
     mimoContext.provide('settings', createFakeSettingsForms({
       stored: settingsDocument({
         ...DEFAULT_EARS_SETTINGS,
@@ -904,6 +948,96 @@ describe('PolishService', () => {
     if (mimoService === undefined) throw new Error('Polish service is missing')
     await expect(mimoService.transcribe('AQ==', 'audio/wav', new AbortController().signal)).resolves.toEqual({ status: 'ok', text: 'mimo result' })
     expect(mimo).toHaveBeenCalledWith(expect.objectContaining({ language: 'zh', model: 'mimo-v2.5-asr', credential: 'sk_test' }))
+  })
+
+  it('uses the dsh chat DeepSeek API key when the reuse switch is on and no ASR key is stored', async () => {
+    const deepseek = vi.mocked(transcribeDeepSeekAsr)
+    deepseek.mockClear()
+    deepseek.mockResolvedValue('deepseek result')
+    const resolve = vi.fn(async () => ({ value: 'sk-chat-key', source: 'env' }))
+    const settings = createFakeSettingsForms({
+      stored: settingsDocument({
+        ...DEFAULT_EARS_SETTINGS,
+        asrBackend: 'cloud-openai',
+        cloudAsrProvider: 'deepseek',
+        cloudAsrDeepseekApiKey: '',
+        cloudAsrDeepseekUseChatKey: true
+      })
+    })
+    const context = new Context()
+    context.provide('llm', {} as never)
+    context.provide('settings', settings as never)
+    context.provide('credentials', { resolve } as never)
+    const fiber = await context.plugin(PolishService)
+    fibers.push(fiber)
+    const service = context.get('dshEarsPolish')
+    if (service === undefined) throw new Error('Polish service is missing')
+
+    await expect(service.transcribe('AQ==', 'audio/wav', new AbortController().signal)).resolves.toEqual({ status: 'ok', text: 'deepseek result' })
+    expect(resolve).toHaveBeenCalledTimes(1)
+    expect(deepseek).toHaveBeenCalledWith(expect.objectContaining({ credential: 'sk-chat-key' }))
+  })
+
+  it('reports an unconfigured chat key when the reuse switch is on and resolution fails', async () => {
+    const deepseek = vi.mocked(transcribeDeepSeekAsr)
+    deepseek.mockClear()
+    const resolve = vi.fn(async () => undefined)
+    const settings = createFakeSettingsForms({
+      stored: settingsDocument({
+        ...DEFAULT_EARS_SETTINGS,
+        asrBackend: 'cloud-openai',
+        cloudAsrProvider: 'deepseek',
+        cloudAsrDeepseekApiKey: '',
+        cloudAsrDeepseekUseChatKey: true
+      })
+    })
+    const context = new Context()
+    context.provide('llm', {} as never)
+    context.provide('settings', settings as never)
+    context.provide('credentials', { resolve } as never)
+    const fiber = await context.plugin(PolishService)
+    fibers.push(fiber)
+    const service = context.get('dshEarsPolish')
+    if (service === undefined) throw new Error('Polish service is missing')
+
+    await expect(service.transcribe('AQ==', 'audio/wav', new AbortController().signal)).resolves.toEqual({
+      status: 'error',
+      code: EARS_ERROR_CODES.asrApiKeyNotConfigured,
+      message: 'The chat DeepSeek API key is not configured'
+    })
+    expect(resolve).toHaveBeenCalledTimes(1)
+    expect(deepseek).not.toHaveBeenCalled()
+  })
+
+  it('keeps requiring the standalone ASR key while the reuse switch is off', async () => {
+    const deepseek = vi.mocked(transcribeDeepSeekAsr)
+    deepseek.mockClear()
+    const resolve = vi.fn(async () => ({ value: 'sk-chat-key', source: 'env' }))
+    const settings = createFakeSettingsForms({
+      stored: settingsDocument({
+        ...DEFAULT_EARS_SETTINGS,
+        asrBackend: 'cloud-openai',
+        cloudAsrProvider: 'deepseek',
+        cloudAsrDeepseekApiKey: '',
+        cloudAsrDeepseekUseChatKey: false
+      })
+    })
+    const context = new Context()
+    context.provide('llm', {} as never)
+    context.provide('settings', settings as never)
+    context.provide('credentials', { resolve } as never)
+    const fiber = await context.plugin(PolishService)
+    fibers.push(fiber)
+    const service = context.get('dshEarsPolish')
+    if (service === undefined) throw new Error('Polish service is missing')
+
+    await expect(service.transcribe('AQ==', 'audio/wav', new AbortController().signal)).resolves.toEqual({
+      status: 'error',
+      code: EARS_ERROR_CODES.asrApiKeyNotConfigured,
+      message: 'The cloud ASR API key is not configured'
+    })
+    expect(resolve).not.toHaveBeenCalled()
+    expect(deepseek).not.toHaveBeenCalled()
   })
 
   it('does not cache a transient restart-required availability rejection', async () => {
@@ -940,6 +1074,7 @@ describe('PolishService', () => {
     const context = new Context()
     context.provide('llm', {} as never)
     context.provide('settings', settings as never)
+    context.provide('credentials', fakeCredentials() as never)
     const fiber = await context.plugin(PolishService)
     fibers.push(fiber)
     const service = context.get('dshEarsPolish')
@@ -1140,6 +1275,7 @@ describe('PolishService', () => {
     const context = new Context()
     context.provide('llm', {} as never)
     context.provide('settings', settings as never)
+    context.provide('credentials', fakeCredentials() as never)
     const fiber = await context.plugin(PolishService)
     fibers.push(fiber)
     const controller = new AbortController()
@@ -1218,6 +1354,7 @@ describe('PolishService', () => {
     const context = new Context()
     context.provide('llm', {} as never)
     context.provide('settings', settings as never)
+    context.provide('credentials', fakeCredentials() as never)
     const fiber = await context.plugin(PolishService)
     fibers.push(fiber)
     const service = context.get('dshEarsPolish')
@@ -1242,6 +1379,7 @@ describe('PolishService', () => {
     const context = new Context()
     context.provide('llm', {} as never)
     context.provide('settings', { ...settings, update } as never)
+    context.provide('credentials', fakeCredentials() as never)
     const fiber = await context.plugin(PolishService)
     fibers.push(fiber)
     const service = context.get('dshEarsPolish')
@@ -1387,13 +1525,19 @@ describe('PolishService custom system prompt', () => {
   })
 })
 
-function createContext(llm: unknown, settings = DEFAULT_EARS_SETTINGS): Context {
-  return createContextWithSettingsProvider(llm, createFakeSettingsForms({ stored: settingsDocument(settings) }))
+function createContext(llm: unknown, settings = DEFAULT_EARS_SETTINGS, credentials?: unknown): Context {
+  return createContextWithSettingsProvider(llm, createFakeSettingsForms({ stored: settingsDocument(settings) }), credentials)
 }
 
-function createContextWithSettingsProvider(llm: unknown, settingsProvider: unknown): Context {
+function createContextWithSettingsProvider(llm: unknown, settingsProvider: unknown, credentials?: unknown): Context {
   const context = new Context()
   context.provide('llm', llm as never)
   context.provide('settings', settingsProvider as never)
+  context.provide('credentials', (credentials ?? fakeCredentials()) as never)
   return context
+}
+
+/** Default credential seam fake: nothing is configured unless a test overrides it. */
+function fakeCredentials(): { resolve: ReturnType<typeof vi.fn> } {
+  return { resolve: vi.fn(async () => undefined) }
 }
