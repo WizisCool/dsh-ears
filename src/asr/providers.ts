@@ -263,6 +263,21 @@ const DEEPGRAM_STATIC_MODELS = Object.freeze(Object.keys(DEEPGRAM_STATIC_MODEL_C
 
 export const CLOUD_ASR_PROVIDERS: readonly CloudAsrProviderEntry[] = [
   {
+    id: 'deepseek',
+    storageKey: 'deepseek',
+    name: { en: 'DeepSeek', zh: 'DeepSeek' },
+    providerLabelKey: 'deepseekProvider',
+    backendHintKey: 'backendHintDeepseek',
+    protocol: 'deepseek-asr',
+    fields: DEEPSEEK_FIELDS,
+    credentialField: 'cloudAsrDeepseekApiKey',
+    endpointKind: 'fixed',
+    modelStrategy: 'static',
+    realtime: false,
+    endpointEditable: false,
+    apiKeyRequired: true
+  },
+  {
     id: 'groq',
     storageKey: 'groq',
     name: { en: 'Groq', zh: 'Groq' },
@@ -395,21 +410,6 @@ export const CLOUD_ASR_PROVIDERS: readonly CloudAsrProviderEntry[] = [
     realtime: true,
     realtimeServices: ['realtime'],
     defaultModel: VOLCENGINE_REALTIME_DEFAULT_MODEL,
-    endpointEditable: false,
-    apiKeyRequired: true
-  },
-  {
-    id: 'deepseek',
-    storageKey: 'deepseek',
-    name: { en: 'DeepSeek', zh: 'DeepSeek' },
-    providerLabelKey: 'deepseekProvider',
-    backendHintKey: 'backendHintDeepseek',
-    protocol: 'deepseek-asr',
-    fields: DEEPSEEK_FIELDS,
-    credentialField: 'cloudAsrDeepseekApiKey',
-    endpointKind: 'fixed',
-    modelStrategy: 'static',
-    realtime: false,
     endpointEditable: false,
     apiKeyRequired: true
   },

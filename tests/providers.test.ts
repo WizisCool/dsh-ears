@@ -43,6 +43,8 @@ describe('cloud ASR provider registry', () => {
     const ids = CLOUD_ASR_PROVIDERS.map((entry) => entry.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(ids).toEqual([...CLOUD_ASR_PROVIDER_IDS])
+    // Product decision: DeepSeek ASR leads the cloud provider menu.
+    expect(ids[0]).toBe('deepseek')
     expect(cloudProviderEntry('groq')?.protocol).toBe('openai-compatible')
     expect(cloudProviderEntry('deepgram')?.protocol).toBe('deepgram')
     expect(cloudProviderEntry('custom')?.protocol).toBe('openai-compatible')
