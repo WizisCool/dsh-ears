@@ -9,6 +9,7 @@ import { disposeWhisperRuntime, isWhisperAvailable, transcribeWithWhisper, valid
 import { WhisperModels } from '../asr/whisper-models.js'
 import type { WhisperModelState } from '../asr/whisper-models.js'
 import { transcribeOpenAICompatible } from '../asr/openai-compatible.js'
+import { transcribeDeepSeekAsr } from '../asr/deepseek-asr.js'
 import { fetchCloudProviderModels } from '../asr/cloud-provider-models.js'
 import { transcribeDashScopeAsr } from '../asr/dashscope-asr.js'
 import { transcribeMimoAsr } from '../asr/mimo-asr.js'
@@ -97,6 +98,7 @@ export class PolishService extends TypertRemoteService {
         cloudAsrMimoApiKeyConfigured: false,
         cloudAsrSiliconFlowApiKeyConfigured: false,
         cloudAsrVolcengineApiKeyConfigured: false,
+        cloudAsrDeepseekApiKeyConfigured: false,
         recoveredSettingsFields: [],
         localWhisperAccelerations: whisperAccelerationOptions(this.whisperCapabilities),
         overridden: []
@@ -332,12 +334,22 @@ export class PolishService extends TypertRemoteService {
       }
 
       const endpoint = cloudAsrEndpointFor(settings)
-      const model = cloudAsrModelFor(settings)
-      if (model === '') throw new EarsError(EARS_ERROR_CODES.asrModelNotConfigured, 'The cloud ASR model is not configured')
       const providerEntry = cloudProviderEntry(settings.cloudAsrProvider)
       if (providerEntry === undefined) throw new EarsError(EARS_ERROR_CODES.asrProviderUnknown, `Unknown dsh-ears cloud ASR provider: ${settings.cloudAsrProvider}`, { provider: settings.cloudAsrProvider })
+      const model = cloudAsrModelFor(settings)
+      // A provider without a model field (DeepSeek ASR) has no model requirement.
+      if (providerEntry.modelField !== undefined && model === '') throw new EarsError(EARS_ERROR_CODES.asrModelNotConfigured, 'The cloud ASR model is not configured')
       const credential = cloudAsrCredentialFor(settings)
       if (providerEntry.apiKeyRequired && credential === '') throw new EarsError(EARS_ERROR_CODES.asrApiKeyNotConfigured, 'The cloud ASR API key is not configured')
+      if (providerEntry.protocol === 'deepseek-asr') {
+        const text = await transcribeDeepSeekAsr({
+          audio,
+          credential,
+          signal
+        })
+        signal.throwIfAborted()
+        return remoteTextSuccess(text)
+      }
       if (providerEntry.protocol === 'deepgram') {
         if (settings.cloudAsrDeepgramService !== 'recording-file') throw new EarsError(EARS_ERROR_CODES.asrServiceUnavailable, 'The selected Deepgram ASR service uses a live session')
         const text = await transcribeDeepgramAsr({

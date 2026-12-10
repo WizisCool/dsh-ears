@@ -100,6 +100,7 @@ export function normalizeStoredEarsSettings(raw: unknown): StoredEarsSettings {
   const mimoSlot = asRecord(cloudAsr?.mimo)
   const mimoLegacy = asRecord(record.mimo)
   const siliconflowSlot = asRecord(cloudAsr?.siliconflow)
+  const deepseekSlot = asRecord(cloudAsr?.deepseek)
   const volcengineSlot = asRecord(cloudAsr?.volcengine)
   const volcengineService = normalizeVolcengineService(ownText(volcengineSlot, 'service') ?? DEFAULT_CLOUD_ASR_SETTINGS.volcengine.service)
   const mimoService = normalizeMimoService(firstDefinedText(
@@ -305,6 +306,9 @@ export function normalizeStoredEarsSettings(raw: unknown): StoredEarsSettings {
         realtimeModel: normalizeVolcengineRealtimeModel(ownText(volcengineSlot, 'realtimeModel') ?? DEFAULT_CLOUD_ASR_SETTINGS.volcengine.realtimeModel),
         recordingModel: normalizeVolcengineRecordingModel(ownText(volcengineSlot, 'recordingModel') ?? DEFAULT_CLOUD_ASR_SETTINGS.volcengine.recordingModel),
         language: ownText(volcengineSlot, 'language') ?? DEFAULT_CLOUD_ASR_SETTINGS.volcengine.language
+      },
+      deepseek: {
+        apiKey: ownText(deepseekSlot, 'apiKey') ?? DEFAULT_CLOUD_ASR_SETTINGS.deepseek.apiKey
       }
     },
     polishing: {

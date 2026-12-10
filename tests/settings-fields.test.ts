@@ -71,4 +71,9 @@ describe('cloudAsrModelField', () => {
     expect(cloudAsrModelField('tencent')).toBe('cloudAsrTencentEngineType')
     expect(cloudAsrModelField('mimo')).toBe('cloudAsrMimoModel')
   })
+
+  it('returns no model field for the model-less DeepSeek provider', () => {
+    expect(cloudAsrModelField('deepseek')).toBeUndefined()
+    expect(cloudAsrModelField('unknown')).toBeUndefined()
+  })
 })

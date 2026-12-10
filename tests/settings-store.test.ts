@@ -4,6 +4,18 @@ import { CLOUD_ASR_PROVIDERS } from '../src/asr/providers.js'
 import { applyFlatSettingsPatch, defaultStoredEarsSettings, flatSettingsPatchToStoredPatch, flattenOverriddenSettings, flattenStoredSettings, normalizeStoredEarsSettings, storedSettingsNeedRewrite, unflattenEarsSettings } from '../src/settings-store.js'
 
 describe('canonical Host settings slots', () => {
+  it('fills and normalizes the DeepSeek slot without legacy data', () => {
+    const stored = normalizeStoredEarsSettings({ schemaVersion: 4 })
+    expect(stored.cloudAsr.deepseek).toEqual({ apiKey: '' })
+
+    const populated = normalizeStoredEarsSettings({
+      schemaVersion: 4,
+      cloudAsr: { deepseek: { apiKey: 'sk-deepseek' } }
+    })
+    expect(populated.cloudAsr.deepseek).toEqual({ apiKey: 'sk-deepseek' })
+    expect(flattenStoredSettings(populated).cloudAsrDeepseekApiKey).toBe('sk-deepseek')
+  })
+
   it('fills and normalizes the Volcengine slot without legacy data', () => {
     const stored = normalizeStoredEarsSettings({ schemaVersion: 4 })
     expect(stored.cloudAsr.volcengine).toEqual({ apiKey: '', service: 'recording-file', realtimeModel: 'volc.seedasr.sauc.duration', recordingModel: 'volc.seedasr.auc', language: '' })

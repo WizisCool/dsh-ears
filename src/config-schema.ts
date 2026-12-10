@@ -93,7 +93,10 @@ export const EarsSettingsSchema = s.object({
       realtimeModel: s.string().default(DEFAULT_CLOUD_ASR_SETTINGS.volcengine.realtimeModel).description('One-way streaming resource id, for example volc.seedasr.sauc.duration').loose().volatile(),
       recordingModel: s.string().default(DEFAULT_CLOUD_ASR_SETTINGS.volcengine.recordingModel).description('Recording file recognition resource id, for example volc.seedasr.auc').loose().volatile(),
       language: s.string().default(DEFAULT_CLOUD_ASR_SETTINGS.volcengine.language).description('Recognition language; leave empty for the default Chinese/English recognition').loose().volatile()
-    }).description('Volcengine cloud ASR').collapse()
+    }).description('Volcengine cloud ASR').collapse(),
+    deepseek: s.object({
+      apiKey: s.string().role('secret').default(DEFAULT_CLOUD_ASR_SETTINGS.deepseek.apiKey).description('DeepSeek ASR API key').loose().volatile()
+    }).description('DeepSeek cloud ASR').collapse()
   }).description('Cloud ASR provider credentials and models').collapse(),
   polishing: s.object({
     enabled: s.boolean().default(DEFAULT_POLISHING_SETTINGS.enabled).description('Enable LLM polishing by default').loose().volatile(),

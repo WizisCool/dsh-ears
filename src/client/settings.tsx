@@ -7,6 +7,7 @@ import Github from '@thesvg/react/github'
 import {
   AlibabaCloudIcon,
   DeepgramIcon,
+  DeepSeekIcon,
   GroqIcon,
   OpenAiIcon,
   SiliconFlowIcon,
@@ -68,6 +69,9 @@ interface EarsSettingsSectionProps {
   readonly setVolcengineApiKey: (text: string) => void
   readonly clearVolcengineApiKey: () => void
   readonly undoClearVolcengineApiKey: () => void
+  readonly setDeepseekApiKey: (text: string) => void
+  readonly clearDeepseekApiKey: () => void
+  readonly undoClearDeepseekApiKey: () => void
   readonly flush: () => void
   readonly refreshRoutes: () => void
   readonly retryCloudModels: () => void
@@ -86,6 +90,7 @@ const providerIcons: Record<string, () => ReactNode> = {
   mimo: () => <XiaomiMimoIcon />,
   siliconflow: () => <SiliconFlowIcon />,
   volcengine: () => <VolcengineIcon />,
+  deepseek: () => <DeepSeekIcon />,
   custom: () => <OpenAiIcon />
 }
 
@@ -122,7 +127,8 @@ export function EarsSettingsSection(props: EarsSettingsSectionProps): ReactNode 
     cloudAsrTencentSecretKey: props.setTencentSecretKey,
     cloudAsrMimoApiKey: props.setMimoApiKey,
     cloudAsrSiliconFlowApiKey: props.setSiliconFlowApiKey,
-    cloudAsrVolcengineApiKey: props.setVolcengineApiKey
+    cloudAsrVolcengineApiKey: props.setVolcengineApiKey,
+    cloudAsrDeepseekApiKey: props.setDeepseekApiKey
   }
   const legacyCredentialClearers: Record<CloudAsrCredentialField, () => void> = {
     cloudAsrGroqApiKey: props.clearApiKey,
@@ -132,7 +138,8 @@ export function EarsSettingsSection(props: EarsSettingsSectionProps): ReactNode 
     cloudAsrTencentSecretKey: props.clearTencentSecretKey,
     cloudAsrMimoApiKey: props.clearMimoApiKey,
     cloudAsrSiliconFlowApiKey: props.clearSiliconFlowApiKey,
-    cloudAsrVolcengineApiKey: props.clearVolcengineApiKey
+    cloudAsrVolcengineApiKey: props.clearVolcengineApiKey,
+    cloudAsrDeepseekApiKey: props.clearDeepseekApiKey
   }
   const legacyCredentialUndoers: Record<CloudAsrCredentialField, () => void> = {
     cloudAsrGroqApiKey: props.undoClearApiKey,
@@ -142,7 +149,8 @@ export function EarsSettingsSection(props: EarsSettingsSectionProps): ReactNode 
     cloudAsrTencentSecretKey: props.undoClearTencentSecretKey,
     cloudAsrMimoApiKey: props.undoClearMimoApiKey,
     cloudAsrSiliconFlowApiKey: props.undoClearSiliconFlowApiKey,
-    cloudAsrVolcengineApiKey: props.undoClearVolcengineApiKey
+    cloudAsrVolcengineApiKey: props.undoClearVolcengineApiKey,
+    cloudAsrDeepseekApiKey: props.undoClearDeepseekApiKey
   }
   const setCredential = props.setCredential ?? ((field: CloudAsrCredentialField, text: string) => legacyCredentialSetters[field](text))
   const clearCredential = props.clearCredential ?? ((field: CloudAsrCredentialField) => legacyCredentialClearers[field]())

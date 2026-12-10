@@ -5,8 +5,9 @@ import { shortcutRejectReason } from '../shortcut.js'
 
 export type FieldName = keyof EarsSettings
 
-export function cloudAsrModelField(provider: string): CloudAsrModelField {
-  return registryCloudAsrModelField(provider) ?? 'cloudAsrGroqModel'
+/** The model field for a provider, or undefined when the provider has no model (DeepSeek ASR). */
+export function cloudAsrModelField(provider: string): CloudAsrModelField | undefined {
+  return registryCloudAsrModelField(provider)
 }
 
 export function parseSettingsField(field: FieldName, text: string): unknown {

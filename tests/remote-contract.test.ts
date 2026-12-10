@@ -131,7 +131,8 @@ describe('settings Remote contract', () => {
       'cloudAsrTencentSecretKey',
       'cloudAsrMimoApiKey',
       'cloudAsrSiliconFlowApiKey',
-      'cloudAsrVolcengineApiKey'
+      'cloudAsrVolcengineApiKey',
+      'cloudAsrDeepseekApiKey'
     ] as const
     for (const field of credentialFields) {
       expect(earsSettingsPatchSchema.parse({ [field]: 'x'.repeat(MAX_CLOUD_API_KEY_LENGTH) })).toEqual({ [field]: 'x'.repeat(MAX_CLOUD_API_KEY_LENGTH) })

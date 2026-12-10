@@ -41,6 +41,11 @@ export interface VolcengineSettings {
   language: string
 }
 
+/** DeepSeek ASR needs only an API key: language detection and the model are fixed. */
+export interface DeepseekSettings {
+  apiKey: string
+}
+
 export interface CloudAsrSettings {
   groq: CloudAsrProviderSettings
   deepgram: DeepgramSettings
@@ -50,6 +55,7 @@ export interface CloudAsrSettings {
   mimo: MimoSettings
   siliconflow: CloudAsrProviderSettings
   volcengine: VolcengineSettings
+  deepseek: DeepseekSettings
 }
 
 export const DEFAULT_CLOUD_ASR_SETTINGS: CloudAsrSettings = Object.freeze({
@@ -66,7 +72,8 @@ export const DEFAULT_CLOUD_ASR_SETTINGS: CloudAsrSettings = Object.freeze({
     realtimeModel: VOLCENGINE_REALTIME_DEFAULT_MODEL,
     recordingModel: VOLCENGINE_RECORDING_DEFAULT_MODEL,
     language: ''
-  })
+  }),
+  deepseek: Object.freeze({ apiKey: '' })
 })
 
 export function isHttpEndpoint(value: string): boolean {

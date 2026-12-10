@@ -1164,6 +1164,7 @@ function settingsViewFrom(settings: EarsSettings): EarsSettingsView {
     cloudAsrMimoApiKeyConfigured: settings.cloudAsrMimoApiKey.trim() !== '',
     cloudAsrSiliconFlowApiKeyConfigured: settings.cloudAsrSiliconFlowApiKey.trim() !== '',
     cloudAsrVolcengineApiKeyConfigured: settings.cloudAsrVolcengineApiKey.trim() !== '',
+    cloudAsrDeepseekApiKeyConfigured: settings.cloudAsrDeepseekApiKey.trim() !== '',
     overridden: []
   }
 }

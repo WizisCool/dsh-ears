@@ -33,7 +33,7 @@ describe('cloud ASR provider registry', () => {
     expect(new Set(fieldNames).size).toBe(fieldNames.length)
     for (const entry of CLOUD_ASR_PROVIDERS) {
       expect(entry.fields.some((definition) => definition.field === entry.credentialField)).toBe(true)
-      expect(entry.fields.some((definition) => definition.field === entry.modelField)).toBe(true)
+      if (entry.modelField !== undefined) expect(entry.fields.some((definition) => definition.field === entry.modelField)).toBe(true)
       if (entry.languageField !== undefined) expect(entry.fields.some((definition) => definition.field === entry.languageField)).toBe(true)
       expect(entry.fields.every((definition) => definition.labelKey !== '' && definition.hintKey !== '')).toBe(true)
     }
@@ -73,10 +73,10 @@ describe('cloud ASR provider registry', () => {
       expect(entry.fields.every((definition) => definition.labelKey.trim() !== '' && definition.hintKey.trim() !== '')).toBe(true)
 
       const credential = entry.fields.find((definition) => definition.field === entry.credentialField)
-      const model = entry.fields.find((definition) => definition.field === entry.modelField)
+      const model = entry.modelField === undefined ? undefined : entry.fields.find((definition) => definition.field === entry.modelField)
       const language = entry.languageField === undefined ? undefined : entry.fields.find((definition) => definition.field === entry.languageField)
       expect(credential?.kind).toBe('credential')
-      expect(model?.kind).toBe('model')
+      if (entry.modelField !== undefined) expect(model?.kind).toBe('model')
       if (entry.languageField !== undefined) expect(language?.kind).toBe('language')
       if (entry.apiKeyRequired) expect(credential?.required).toBe(true)
 
@@ -86,7 +86,7 @@ describe('cloud ASR provider registry', () => {
       } else {
         expect(supportsModelListing(entry.id)).toBe(false)
       }
-      if (entry.modelStrategy === 'static') {
+      if (entry.modelStrategy === 'static' && entry.modelField !== undefined) {
         expect(entry.defaultModel !== undefined || (entry.staticModels?.length ?? 0) > 0).toBe(true)
       }
 
@@ -162,6 +162,32 @@ describe('cloud ASR provider registry', () => {
     expect(isCloudAsrReady(cloudSettings)).toBe(false)
     expect(isCloudAsrReady(settings({ cloudAsrProvider: 'siliconflow', cloudAsrSiliconFlowApiKey: 'sk-sf' }))).toBe(true)
     expect(cloudAsrCredentialFor(settings({ cloudAsrProvider: 'siliconflow', cloudAsrSiliconFlowApiKey: ' sk-sf ' }))).toBe('sk-sf')
+  })
+
+  it('pins the DeepSeek key-only preset with no model or language fields', () => {
+    const entry = cloudProviderEntry('deepseek')
+    expect(entry?.protocol).toBe('deepseek-asr')
+    expect(entry?.storageKey).toBe('deepseek')
+    expect(entry?.modelField).toBeUndefined()
+    expect(entry?.languageField).toBeUndefined()
+    expect(entry?.fields).toHaveLength(1)
+    expect(entry?.fields[0]).toMatchObject({ field: 'cloudAsrDeepseekApiKey', kind: 'credential', required: true })
+    expect(entry?.endpointEditable).toBe(false)
+    expect(entry?.apiKeyRequired).toBe(true)
+    expect(entry?.realtime).toBe(false)
+    expect(supportsModelListing('deepseek')).toBe(false)
+    expect(isKnownCloudProvider('deepseek')).toBe(true)
+    expect(cloudAsrBackendSelection('deepseek')).toEqual({ asrBackend: 'cloud-openai', cloudAsrProvider: 'deepseek' })
+
+    const cloudSettings = settings({ asrBackend: 'cloud-openai', cloudAsrProvider: 'deepseek' })
+    expect(cloudAsrEndpointFor(cloudSettings)).toBe('https://api.deepseek.com/v1/tools/asr')
+    expect(cloudAsrModelFor(cloudSettings)).toBe('')
+    // No model is ever required for configuration validity or readiness.
+    expect(isCloudConfigurationValid(cloudSettings)).toBe(true)
+    expect(isCloudAsrReady(cloudSettings)).toBe(false)
+    expect(isCloudAsrReady(settings({ cloudAsrProvider: 'deepseek', cloudAsrDeepseekApiKey: 'sk-deepseek' }))).toBe(true)
+    expect(cloudAsrCredentialFor(settings({ cloudAsrProvider: 'deepseek', cloudAsrDeepseekApiKey: ' sk-deepseek ' }))).toBe('sk-deepseek')
+    expect(isCloudAsrRealtime(cloudSettings)).toBe(false)
   })
 
   it('pins the Groq transcription and listing base URL', () => {
