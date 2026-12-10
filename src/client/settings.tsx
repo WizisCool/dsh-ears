@@ -590,7 +590,8 @@ function KeyRow({ label, hint, value, configured, clearPending, disabled, invali
         <input
           className={`${styles.textInput} ${styles.keyInput} ${hasAction ? styles.keyInputHasAction : ''}`}
           type="password"
-          autoComplete="off"
+          name="dsh-ears-asr-key"
+          autoComplete="new-password"
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
