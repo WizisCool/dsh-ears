@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 import type { ChangeEvent, ReactNode } from 'react'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
-import { Checkbox, IconChevronDownOutlineRegular, Input, Menu, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconChevronDownOutlineRegular, Input, Menu, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import Github from '@thesvg/react/github'
 import {
   AlibabaCloudIcon,
@@ -392,10 +392,22 @@ function RowField({ label, hint, invalid, alert, warn, wide = false, children }:
 }
 
 function CheckboxRow({ label, hint, checked, disabled, onChange }: { label: string; hint: string; checked: boolean; disabled: boolean; onChange: (next: boolean) => void }) {
+  // A native checkbox keeps the control stable across DSH client versions and
+  // never adds a text field a password manager could pair with other inputs.
   return (
     <div className={styles.row}>
       <div className={styles.rowText}>
-        <Checkbox checked={checked} disabled={disabled} onChange={onChange} label={label} />
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, cursor: disabled ? 'not-allowed' : 'pointer' }}>
+          <input
+            type="checkbox"
+            name="dsh-ears-use-chat-key"
+            checked={checked}
+            disabled={disabled}
+            onChange={(event) => onChange(event.target.checked)}
+            style={{ width: 14, height: 14, margin: 0, accentColor: 'var(--dsw-alias-brand-primary)' }}
+          />
+          <span>{label}</span>
+        </label>
         <div className={styles.rowDesc}>{hint}</div>
       </div>
     </div>
