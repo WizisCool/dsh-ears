@@ -60,6 +60,10 @@ export interface EarsCardState {
   cloudAsrVolcengineApiKey: FieldState
   cloudAsrVolcengineApiKeyConfigured: boolean
   cloudAsrVolcengineApiKeyClearPending: boolean
+  cloudAsrDeepseekApiKey: FieldState
+  cloudAsrDeepseekApiKeyConfigured: boolean
+  cloudAsrDeepseekApiKeyClearPending: boolean
+  cloudAsrDeepseekUseChatKey: FieldState
   cloudAsrMimoService: FieldState
   cloudAsrMimoCluster: FieldState
   cloudAsrMimoModel: FieldState
@@ -121,7 +125,7 @@ export class EarsSettingsController {
   private readonly polishStateController: PolishStateController
   private readonly whisperModelController: WhisperModelController
   private readonly drafts = this.draftsController
-  private settingsView: EarsSettingsView = { available: true, writable: false, settings: DEFAULT_EARS_SETTINGS, cloudAsrGroqApiKeyConfigured: false, cloudAsrDeepgramApiKeyConfigured: false, cloudAsrCustomApiKeyConfigured: false, cloudAsrBailianApiKeyConfigured: false, cloudAsrTencentSecretKeyConfigured: false, cloudAsrMimoApiKeyConfigured: false, cloudAsrSiliconFlowApiKeyConfigured: false, cloudAsrVolcengineApiKeyConfigured: false, overridden: [] }
+  private settingsView: EarsSettingsView = { available: true, writable: false, settings: DEFAULT_EARS_SETTINGS, cloudAsrGroqApiKeyConfigured: false, cloudAsrDeepgramApiKeyConfigured: false, cloudAsrCustomApiKeyConfigured: false, cloudAsrBailianApiKeyConfigured: false, cloudAsrTencentSecretKeyConfigured: false, cloudAsrMimoApiKeyConfigured: false, cloudAsrSiliconFlowApiKeyConfigured: false, cloudAsrVolcengineApiKeyConfigured: false, cloudAsrDeepseekApiKeyConfigured: false, overridden: [] }
   private backendState: BackendState = { status: 'loading', backends: [] }
   private saving = false
   private saveQueued = false
@@ -189,6 +193,9 @@ export class EarsSettingsController {
       setVolcengineApiKey: (text: string) => this.edit('cloudAsrVolcengineApiKey', text),
       clearVolcengineApiKey: () => this.clearNamedApiKey('volcengine'),
       undoClearVolcengineApiKey: () => this.undoClearNamedApiKey('volcengine'),
+      setDeepseekApiKey: (text: string) => this.edit('cloudAsrDeepseekApiKey', text),
+      clearDeepseekApiKey: () => this.clearNamedApiKey('deepseek'),
+      undoClearDeepseekApiKey: () => this.undoClearNamedApiKey('deepseek'),
       save: () => void this.save(),
       flush: () => void this.save(),
       discard: () => this.discard(),
@@ -503,14 +510,14 @@ export class EarsSettingsController {
     this.undoClearNamedApiKey('groq')
   }
 
-  private clearNamedApiKey(which: 'groq' | 'deepgram' | 'custom' | 'bailian' | 'tencent' | 'mimo' | 'siliconflow' | 'volcengine'): void {
+  private clearNamedApiKey(which: 'groq' | 'deepgram' | 'custom' | 'bailian' | 'tencent' | 'mimo' | 'siliconflow' | 'volcengine' | 'deepseek'): void {
     if (this.disposed) return
     const provider = CLOUD_ASR_PROVIDERS.find((candidate) => candidate.id === which)
     if (provider === undefined) return
     this.clearCredential(provider.credentialField)
   }
 
-  private undoClearNamedApiKey(which: 'groq' | 'deepgram' | 'custom' | 'bailian' | 'tencent' | 'mimo' | 'siliconflow' | 'volcengine'): void {
+  private undoClearNamedApiKey(which: 'groq' | 'deepgram' | 'custom' | 'bailian' | 'tencent' | 'mimo' | 'siliconflow' | 'volcengine' | 'deepseek'): void {
     if (this.disposed) return
     const provider = CLOUD_ASR_PROVIDERS.find((candidate) => candidate.id === which)
     if (provider === undefined) return
@@ -620,6 +627,8 @@ export class EarsSettingsController {
     const cloudAsrMimoApiKey = field('cloudAsrMimoApiKey', this.drafts.get('cloudAsrMimoApiKey') ?? '')
     const cloudAsrSiliconFlowApiKey = field('cloudAsrSiliconFlowApiKey', this.drafts.get('cloudAsrSiliconFlowApiKey') ?? '')
     const cloudAsrVolcengineApiKey = field('cloudAsrVolcengineApiKey', this.drafts.get('cloudAsrVolcengineApiKey') ?? '')
+    const cloudAsrDeepseekApiKey = field('cloudAsrDeepseekApiKey', this.drafts.get('cloudAsrDeepseekApiKey') ?? '')
+    const cloudAsrDeepseekUseChatKey = field('cloudAsrDeepseekUseChatKey', this.drafts.get('cloudAsrDeepseekUseChatKey') ?? (current.cloudAsrDeepseekUseChatKey === true ? 'on' : 'off'))
     const cloudAsrMimoService = field('cloudAsrMimoService', this.drafts.get('cloudAsrMimoService') ?? current.cloudAsrMimoService)
     const cloudAsrMimoCluster = field('cloudAsrMimoCluster', this.drafts.get('cloudAsrMimoCluster') ?? current.cloudAsrMimoCluster)
     const cloudAsrMimoModel = field('cloudAsrMimoModel', this.drafts.get('cloudAsrMimoModel') ?? current.cloudAsrMimoModel)
@@ -657,7 +666,7 @@ export class EarsSettingsController {
     const defaultReasoningEffort = current.polishReasoningEffort.trim() !== '' ? current.polishReasoningEffort : defaultPolishRoute?.reasoningEffort ?? ''
     const polishReasoningEffort = field('polishReasoningEffort', this.drafts.get('polishReasoningEffort') ?? defaultReasoningEffort)
     const polishPrompt = field('polishPrompt', this.drafts.get('polishPrompt') ?? current.polishPrompt)
-    const stagedFields = [asrBackend, webSpeechLanguage, localWhisperModel, localWhisperAcceleration, localWhisperLanguage, cloudAsrProvider, cloudAsrGroqApiKey, cloudAsrDeepgramApiKey, cloudAsrCustomApiKey, cloudAsrBailianApiKey, cloudAsrTencentSecretKey, cloudAsrMimoApiKey, cloudAsrSiliconFlowApiKey, cloudAsrVolcengineApiKey, cloudAsrMimoService, cloudAsrMimoCluster, cloudAsrMimoModel, cloudAsrMimoLanguage, cloudAsrCustomEndpoint, cloudAsrCustomModel, cloudAsrCustomLanguage, cloudAsrBailianHost, cloudAsrGroqModel, cloudAsrGroqLanguage, cloudAsrDeepgramModel, cloudAsrDeepgramLanguage, cloudAsrDeepgramService, cloudAsrBailianModel, cloudAsrBailianLanguage, cloudAsrTencentAppId, cloudAsrTencentSecretId, cloudAsrTencentEngineType, cloudAsrTencentService, cloudAsrSiliconFlowModel, cloudAsrSiliconFlowLanguage, cloudAsrVolcengineService, cloudAsrVolcengineRealtimeModel, cloudAsrVolcengineRecordingModel, cloudAsrVolcengineLanguage, maxRecordingSeconds, voiceShortcutEnabled, voiceShortcut, voiceSoundsEnabled, settingsDisplayName, polishingEnabled, polishProvider, polishModel, polishReasoningEffort, polishPrompt]
+    const stagedFields = [asrBackend, webSpeechLanguage, localWhisperModel, localWhisperAcceleration, localWhisperLanguage, cloudAsrProvider, cloudAsrGroqApiKey, cloudAsrDeepgramApiKey, cloudAsrCustomApiKey, cloudAsrBailianApiKey, cloudAsrTencentSecretKey, cloudAsrMimoApiKey, cloudAsrSiliconFlowApiKey, cloudAsrVolcengineApiKey, cloudAsrDeepseekApiKey, cloudAsrDeepseekUseChatKey, cloudAsrMimoService, cloudAsrMimoCluster, cloudAsrMimoModel, cloudAsrMimoLanguage, cloudAsrCustomEndpoint, cloudAsrCustomModel, cloudAsrCustomLanguage, cloudAsrBailianHost, cloudAsrGroqModel, cloudAsrGroqLanguage, cloudAsrDeepgramModel, cloudAsrDeepgramLanguage, cloudAsrDeepgramService, cloudAsrBailianModel, cloudAsrBailianLanguage, cloudAsrTencentAppId, cloudAsrTencentSecretId, cloudAsrTencentEngineType, cloudAsrTencentService, cloudAsrSiliconFlowModel, cloudAsrSiliconFlowLanguage, cloudAsrVolcengineService, cloudAsrVolcengineRealtimeModel, cloudAsrVolcengineRecordingModel, cloudAsrVolcengineLanguage, maxRecordingSeconds, voiceShortcutEnabled, voiceShortcut, voiceSoundsEnabled, settingsDisplayName, polishingEnabled, polishProvider, polishModel, polishReasoningEffort, polishPrompt]
     return {
       available: this.settingsView.available,
       writable: this.settingsView.writable,
@@ -699,6 +708,10 @@ export class EarsSettingsController {
       cloudAsrVolcengineApiKey,
       cloudAsrVolcengineApiKeyConfigured: this.settingsView.cloudAsrVolcengineApiKeyConfigured,
       cloudAsrVolcengineApiKeyClearPending: this.draftsController.isCredentialClearPending('cloudAsrVolcengineApiKey'),
+      cloudAsrDeepseekApiKey,
+      cloudAsrDeepseekApiKeyConfigured: this.settingsView.cloudAsrDeepseekApiKeyConfigured,
+      cloudAsrDeepseekApiKeyClearPending: this.draftsController.isCredentialClearPending('cloudAsrDeepseekApiKey'),
+      cloudAsrDeepseekUseChatKey,
       cloudAsrMimoService,
       cloudAsrMimoCluster,
       cloudAsrMimoModel,

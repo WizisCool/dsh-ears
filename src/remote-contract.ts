@@ -50,6 +50,8 @@ export const earsSettingsSchema = z.object({
   cloudAsrVolcengineRealtimeModel: z.string().default(VOLCENGINE_REALTIME_DEFAULT_MODEL),
   cloudAsrVolcengineRecordingModel: z.string().default(VOLCENGINE_RECORDING_DEFAULT_MODEL),
   cloudAsrVolcengineLanguage: z.string().default(''),
+  cloudAsrDeepseekApiKey: z.string().default(''),
+  cloudAsrDeepseekUseChatKey: z.boolean().default(false),
   maxRecordingSeconds: z.number(),
   voiceShortcutEnabled: z.boolean(),
   voiceShortcut: z.string(),
@@ -102,6 +104,8 @@ export const earsSettingsPatchSchema = z.object({
   cloudAsrVolcengineRealtimeModel: z.enum(VOLCENGINE_REALTIME_MODEL_IDS).optional(),
   cloudAsrVolcengineRecordingModel: z.enum(VOLCENGINE_RECORDING_MODEL_IDS).optional(),
   cloudAsrVolcengineLanguage: z.string().optional(),
+  cloudAsrDeepseekApiKey: cloudCredentialSchema.optional(),
+  cloudAsrDeepseekUseChatKey: z.boolean().optional(),
   maxRecordingSeconds: z.number().optional(),
   voiceShortcutEnabled: z.boolean().optional(),
   voiceShortcut: z.string().optional(),
@@ -132,6 +136,7 @@ export const earsSettingsViewSchema = z.object({
   cloudAsrMimoApiKeyConfigured: z.boolean().default(false),
   cloudAsrSiliconFlowApiKeyConfigured: z.boolean().default(false),
   cloudAsrVolcengineApiKeyConfigured: z.boolean().default(false),
+  cloudAsrDeepseekApiKeyConfigured: z.boolean().default(false),
   defaultPolishRoute: polishDefaultRouteSchema.optional(),
   recoveredSettingsFields: z.array(z.string()).optional(),
   localWhisperAccelerations: z.array(z.enum(WHISPER_ACCELERATION_IDS)).optional(),
@@ -256,6 +261,7 @@ export type EarsSettingsView = {
   cloudAsrMimoApiKeyConfigured: boolean
   cloudAsrSiliconFlowApiKeyConfigured: boolean
   cloudAsrVolcengineApiKeyConfigured: boolean
+  cloudAsrDeepseekApiKeyConfigured: boolean
   defaultPolishRoute?: { provider: string; model: string; reasoningEffort?: string }
   recoveredSettingsFields?: string[]
   localWhisperAccelerations?: WhisperAccelerationId[]

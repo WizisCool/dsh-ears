@@ -126,6 +126,8 @@ export interface EarsSettings {
   cloudAsrVolcengineRealtimeModel: string
   cloudAsrVolcengineRecordingModel: string
   cloudAsrVolcengineLanguage: string
+  cloudAsrDeepseekApiKey: string
+  cloudAsrDeepseekUseChatKey: boolean
   maxRecordingSeconds: number
   voiceShortcutEnabled: boolean
   voiceShortcut: string
@@ -178,6 +180,8 @@ export const DEFAULT_EARS_SETTINGS: EarsSettings = Object.freeze({
   cloudAsrVolcengineRealtimeModel: VOLCENGINE_REALTIME_DEFAULT_MODEL,
   cloudAsrVolcengineRecordingModel: VOLCENGINE_RECORDING_DEFAULT_MODEL,
   cloudAsrVolcengineLanguage: '',
+  cloudAsrDeepseekApiKey: '',
+  cloudAsrDeepseekUseChatKey: false,
   maxRecordingSeconds: DEFAULT_RECOGNITION_SETTINGS.maxRecordingSeconds,
   voiceShortcutEnabled: true,
   voiceShortcut: 'ctrl+shift+space',

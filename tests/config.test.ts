@@ -9,6 +9,8 @@ describe('dsh-ears settings validation', () => {
     expect(DEFAULT_EARS_SETTINGS.polishProvider).toBe('')
     expect(DEFAULT_EARS_SETTINGS.polishModel).toBe('')
     expect(DEFAULT_EARS_SETTINGS.polishReasoningEffort).toBe('')
+    expect(DEFAULT_EARS_SETTINGS.cloudAsrDeepseekUseChatKey).toBe(false)
+    expect(() => validateEarsSettings({ ...DEFAULT_EARS_SETTINGS, cloudAsrDeepseekUseChatKey: true })).not.toThrow()
   })
 
   it('defaults the settings page name to dsh-ears and accepts the voice label', () => {

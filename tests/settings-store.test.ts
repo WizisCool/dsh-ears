@@ -4,6 +4,25 @@ import { CLOUD_ASR_PROVIDERS } from '../src/asr/providers.js'
 import { applyFlatSettingsPatch, defaultStoredEarsSettings, flatSettingsPatchToStoredPatch, flattenOverriddenSettings, flattenStoredSettings, normalizeStoredEarsSettings, storedSettingsNeedRewrite, unflattenEarsSettings } from '../src/settings-store.js'
 
 describe('canonical Host settings slots', () => {
+  it('fills and normalizes the DeepSeek slot without legacy data', () => {
+    const stored = normalizeStoredEarsSettings({ schemaVersion: 4 })
+    expect(stored.cloudAsr.deepseek).toEqual({ apiKey: '', useChatKey: false })
+
+    const populated = normalizeStoredEarsSettings({
+      schemaVersion: 4,
+      cloudAsr: { deepseek: { apiKey: 'sk-deepseek', useChatKey: true } }
+    })
+    expect(populated.cloudAsr.deepseek).toEqual({ apiKey: 'sk-deepseek', useChatKey: true })
+    expect(flattenStoredSettings(populated).cloudAsrDeepseekApiKey).toBe('sk-deepseek')
+    expect(flattenStoredSettings(populated).cloudAsrDeepseekUseChatKey).toBe(true)
+
+    const flatAlias = normalizeStoredEarsSettings({
+      schemaVersion: 4,
+      cloudAsrDeepseekUseChatKey: true
+    })
+    expect(flatAlias.cloudAsr.deepseek.useChatKey).toBe(true)
+  })
+
   it('fills and normalizes the Volcengine slot without legacy data', () => {
     const stored = normalizeStoredEarsSettings({ schemaVersion: 4 })
     expect(stored.cloudAsr.volcengine).toEqual({ apiKey: '', service: 'recording-file', realtimeModel: 'volc.seedasr.sauc.duration', recordingModel: 'volc.seedasr.auc', language: '' })
@@ -89,6 +108,21 @@ describe('canonical Host settings slots', () => {
       polishPrompt: 'Keep it short.'
     })
     expect(storedSettingsNeedRewrite(stored)).toBe(false)
+  })
+
+  it('round-trips the DeepSeek chat-key switch through the canonical slot', () => {
+    const stored = unflattenEarsSettings({
+      ...DEFAULT_EARS_SETTINGS,
+      cloudAsrDeepseekUseChatKey: true
+    })
+    expect(stored.cloudAsr.deepseek).toEqual({ apiKey: '', useChatKey: true })
+    expect(flattenStoredSettings(stored).cloudAsrDeepseekUseChatKey).toBe(true)
+
+    const patched = applyFlatSettingsPatch(defaultStoredEarsSettings(), { cloudAsrDeepseekUseChatKey: true })
+    expect(patched.cloudAsr.deepseek.useChatKey).toBe(true)
+    expect(flatSettingsPatchToStoredPatch({ cloudAsrDeepseekUseChatKey: false })).toEqual({
+      cloudAsr: { deepseek: { useChatKey: false } }
+    })
   })
 
   it('round-trips every registry-defined provider field without losing its storage mapping', () => {

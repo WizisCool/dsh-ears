@@ -13,6 +13,7 @@ import { disposeSounds } from './sounds.js'
 import { VoiceInputSession } from './voice-session.js'
 import { EarsSettingsController, EMPTY_WHISPER_STATE, type BackendState, type CloudModelsView, type WhisperModelView } from './settings-controller.js'
 import { EarsSettingsSection, LOCALE_NAMESPACE, createSettingsHook, createSnapshotHook, localeEn, localeZh } from './settings.js'
+import { EarsSettingsIcon } from './SettingsIcon.js'
 
 /** Required Client service: the slot registry owns the UI contribution lifecycle. */
 export const inject = ['slots', 'remote', 'locale']
@@ -143,6 +144,26 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         unsubscribeCard()
         unsubscribeLocale()
         disposeSection()
+      }
+    })
+
+    // Settings navigation icon: a microphone, matching what the section does.
+    //
+    // `settings.section.icon` is a child slot declared by the running settings
+    // shell (dsh 0.2.2-rc.5); the dev typings pinned in this package
+    // (0.2.1-rc.4) predate it, so the slot name is asserted instead of
+    // widening the dependency range for one registration.
+    remoteCtx.slots.inject('settings.section.icon' as never, () => {
+      let disposeIcon: (() => void) | undefined
+      try {
+        disposeIcon = remoteCtx.slots.register({ name: 'settings.section.icon', id: 'dsh-ears' } as never, EarsSettingsIcon)
+      } catch {
+        disposeIcon = undefined
+      }
+      return () => {
+        try {
+          disposeIcon?.()
+        } catch {}
       }
     })
   })

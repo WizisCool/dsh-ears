@@ -26,6 +26,7 @@ vi.mock('@deepseek-ai/dsh-client-store', () => ({
 }))
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+  Checkbox: () => null,
   IconChevronDownOutlineRegular: () => null,
   Input: () => null,
   Menu: () => null,
@@ -1164,6 +1165,7 @@ function settingsViewFrom(settings: EarsSettings): EarsSettingsView {
     cloudAsrMimoApiKeyConfigured: settings.cloudAsrMimoApiKey.trim() !== '',
     cloudAsrSiliconFlowApiKeyConfigured: settings.cloudAsrSiliconFlowApiKey.trim() !== '',
     cloudAsrVolcengineApiKeyConfigured: settings.cloudAsrVolcengineApiKey.trim() !== '',
+    cloudAsrDeepseekApiKeyConfigured: settings.cloudAsrDeepseekApiKey.trim() !== '',
     overridden: []
   }
 }
@@ -1173,6 +1175,38 @@ function deferred<T>() {
   const promise = new Promise<T>((nextResolve) => { resolve = nextResolve })
   return { promise, resolve }
 }
+
+describe('EarsSettingsController DeepSeek chat key switch', () => {
+  it('defaults the switch off and saves the on state as a boolean', async () => {
+    const updateSettings = vi.fn(async () => ({
+      ok: true as const,
+      value: settingsViewFrom({ ...DEFAULT_EARS_SETTINGS, cloudAsrDeepseekUseChatKey: true })
+    }))
+    const controller = new EarsSettingsController(createRemote({ updateSettings }))
+    await controller.refreshSettings()
+
+    expect(controller.getCardStore().getSnapshot().cloudAsrDeepseekUseChatKey.text).toBe('off')
+    controller.actions().edit('cloudAsrDeepseekUseChatKey', 'on')
+    expect(controller.getCardStore().getSnapshot().cloudAsrDeepseekUseChatKey.text).toBe('on')
+    await controller.actions().save()
+
+    expect(updateSettings).toHaveBeenCalledWith({ cloudAsrDeepseekUseChatKey: true })
+    controller.dispose()
+  })
+
+  it('stages only on/off values as valid for the switch', async () => {
+    const controller = new EarsSettingsController(createRemote())
+    await controller.refreshSettings()
+
+    controller.actions().edit('cloudAsrDeepseekUseChatKey', 'maybe')
+    expect(controller.getCardStore().getSnapshot().cloudAsrDeepseekUseChatKey.invalid).toBe(true)
+    expect(controller.getCardStore().getSnapshot().invalid).toBe(true)
+
+    controller.actions().edit('cloudAsrDeepseekUseChatKey', 'off')
+    expect(controller.getCardStore().getSnapshot().cloudAsrDeepseekUseChatKey.invalid).toBe(false)
+    controller.dispose()
+  })
+})
 
 describe('EarsSettingsController voice shortcut fields', () => {
   it('stages and saves the shortcut enable switch as a boolean', async () => {

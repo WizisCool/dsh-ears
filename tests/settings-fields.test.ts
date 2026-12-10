@@ -7,6 +7,8 @@ describe('parseSettingsField', () => {
     expect(parseSettingsField('maxRecordingSeconds', '180')).toBe(180)
     expect(parseSettingsField('polishingEnabled', 'on')).toBe(true)
     expect(parseSettingsField('voiceShortcutEnabled', 'off')).toBe(false)
+    expect(parseSettingsField('cloudAsrDeepseekUseChatKey', 'on')).toBe(true)
+    expect(parseSettingsField('cloudAsrDeepseekUseChatKey', 'off')).toBe(false)
     expect(parseSettingsField('webSpeechLanguage', 'en-US')).toBe('en-US')
   })
 })
@@ -60,6 +62,12 @@ describe('isSettingsFieldInvalid', () => {
     expect(isSettingsFieldInvalid('voiceShortcut', 'ctrl+shift+space')).toBe(false)
     expect(isSettingsFieldInvalid('voiceShortcut', 'alt+a')).toBe(true)
   })
+
+  it('accepts only on/off for the DeepSeek chat-key switch', () => {
+    expect(isSettingsFieldInvalid('cloudAsrDeepseekUseChatKey', 'on')).toBe(false)
+    expect(isSettingsFieldInvalid('cloudAsrDeepseekUseChatKey', 'off')).toBe(false)
+    expect(isSettingsFieldInvalid('cloudAsrDeepseekUseChatKey', 'maybe')).toBe(true)
+  })
 })
 
 describe('cloudAsrModelField', () => {
@@ -70,5 +78,10 @@ describe('cloudAsrModelField', () => {
     expect(cloudAsrModelField('bailian')).toBe('cloudAsrBailianModel')
     expect(cloudAsrModelField('tencent')).toBe('cloudAsrTencentEngineType')
     expect(cloudAsrModelField('mimo')).toBe('cloudAsrMimoModel')
+  })
+
+  it('returns no model field for the model-less DeepSeek provider', () => {
+    expect(cloudAsrModelField('deepseek')).toBeUndefined()
+    expect(cloudAsrModelField('unknown')).toBeUndefined()
   })
 })

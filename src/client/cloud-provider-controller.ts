@@ -41,6 +41,8 @@ export class CloudProviderController {
 
   rememberSettings(settings: EarsSettings): void {
     for (const provider of CLOUD_ASR_PROVIDERS) {
+      // Providers without a model field (DeepSeek ASR) keep no model memory.
+      if (provider.modelField === undefined) continue
       this.remember(provider.id, settings[provider.modelField])
     }
   }
@@ -63,13 +65,15 @@ export class CloudProviderController {
   modelFor(provider: string, settings: EarsSettings, drafts: ReadonlyMap<string, string>): string {
     const normalizedProvider = provider.trim()
     const field = this.fieldFor(normalizedProvider)
+    // A provider without a model field (DeepSeek ASR) has no model selection.
+    if (field === undefined) return ''
     const selected = drafts.get(field) ?? settings[field]
     const normalizedSelected = selected.trim()
     return normalizedSelected === '' ? this.models.get(normalizedProvider) ?? '' : normalizedSelected
   }
 
-  fieldFor(provider: string): CloudAsrModelField {
-    return cloudAsrModelField(provider) ?? 'cloudAsrGroqModel'
+  fieldFor(provider: string): CloudAsrModelField | undefined {
+    return cloudAsrModelField(provider)
   }
 
   async refresh(remote: EarsRemote, provider: string, service = ''): Promise<void> {

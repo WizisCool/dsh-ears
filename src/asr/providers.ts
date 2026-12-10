@@ -3,6 +3,7 @@ import {
   DEEPGRAM_ASR_DEFAULT_SERVICE,
   DEEPGRAM_ASR_SERVICE_IDS,
   DEEPGRAM_DEFAULT_MODEL,
+  DEEPSEEK_ASR_ENDPOINT,
   MIMO_ASR_CLUSTERS,
   MIMO_ASR_DEFAULT_CLUSTER,
   MIMO_ASR_DEFAULT_SERVICE,
@@ -31,7 +32,7 @@ import { EARS_ERROR_CODES, EarsError } from '../errors.js'
  * OpenAI-compatible is pure data over the existing adapter; a provider with
  * a different protocol additionally ships an adapter and declares it here.
  */
-export type CloudAsrProtocol = 'openai-compatible' | 'dashscope-asr' | 'tencent' | 'deepgram' | 'mimo' | 'volcengine'
+export type CloudAsrProtocol = 'openai-compatible' | 'dashscope-asr' | 'tencent' | 'deepgram' | 'mimo' | 'volcengine' | 'deepseek-asr'
 
 export type CloudAsrFieldKind =
   | 'credential'
@@ -53,6 +54,7 @@ export type CloudAsrCredentialField =
   | 'cloudAsrMimoApiKey'
   | 'cloudAsrSiliconFlowApiKey'
   | 'cloudAsrVolcengineApiKey'
+  | 'cloudAsrDeepseekApiKey'
 
 export type CloudAsrCredentialConfiguredField = `${CloudAsrCredentialField}Configured`
 
@@ -116,14 +118,15 @@ export type CloudAsrModelCapability = keyof CloudAsrModelCapabilities
 
 export interface CloudAsrProviderEntry {
   readonly id: CloudAsrProviderId
-  readonly storageKey: 'groq' | 'deepgram' | 'customOpenAi' | 'bailian' | 'tencent' | 'mimo' | 'siliconflow' | 'volcengine'
+  readonly storageKey: 'groq' | 'deepgram' | 'customOpenAi' | 'bailian' | 'tencent' | 'mimo' | 'siliconflow' | 'volcengine' | 'deepseek'
   readonly name: { readonly en: string; readonly zh: string }
   readonly providerLabelKey: string
   readonly backendHintKey: string
   readonly protocol: CloudAsrProtocol
   readonly fields: readonly CloudAsrFieldDefinition[]
   readonly credentialField: CloudAsrCredentialField
-  readonly modelField: CloudAsrModelField
+  /** Providers without a selectable model (DeepSeek ASR) omit this field entirely. */
+  readonly modelField?: CloudAsrModelField
   readonly languageField?: CloudAsrLanguageField
   readonly endpointKind: CloudAsrEndpointKind
   readonly modelStrategy: CloudAsrModelStrategy
@@ -214,6 +217,12 @@ const SILICONFLOW_FIELDS = [
   field({ field: 'cloudAsrSiliconFlowLanguage', storageKey: 'language', kind: 'language', labelKey: 'language', hintKey: 'asrLanguageHint' })
 ] as const
 
+// DeepSeek ASR auto-detects the language and has no model parameter, so the
+// API key is the only configurable field.
+const DEEPSEEK_FIELDS = [
+  field({ field: 'cloudAsrDeepseekApiKey', storageKey: 'apiKey', kind: 'credential', required: true, maxLength: MAX_CLOUD_API_KEY_LENGTH, invalidMessage: 'dsh-ears DeepSeek ASR API key is too long', labelKey: 'cloudKey', hintKey: 'cloudKeyHint' })
+] as const
+
 const VOLCENGINE_FIELDS = [
   field({ field: 'cloudAsrVolcengineService', storageKey: 'service', kind: 'service', required: true, allowedValues: VOLCENGINE_ASR_SERVICE_IDS, invalidMessage: 'Unknown dsh-ears Volcengine ASR service', optionLabelKeys: { 'recording-file': 'volcengineRecordingService', realtime: 'volcengineRealtimeService' }, labelKey: 'volcengineService', hintKey: 'volcengineServiceHint' }),
   field({ field: 'cloudAsrVolcengineApiKey', storageKey: 'apiKey', kind: 'credential', required: true, maxLength: MAX_CLOUD_API_KEY_LENGTH, invalidMessage: 'dsh-ears Volcengine ASR API key is too long', labelKey: 'cloudKey', hintKey: 'volcengineApiKeyHint' }),
@@ -253,6 +262,21 @@ const DEEPGRAM_STATIC_MODEL_CAPABILITIES: Readonly<Record<string, CloudAsrModelC
 const DEEPGRAM_STATIC_MODELS = Object.freeze(Object.keys(DEEPGRAM_STATIC_MODEL_CAPABILITIES))
 
 export const CLOUD_ASR_PROVIDERS: readonly CloudAsrProviderEntry[] = [
+  {
+    id: 'deepseek',
+    storageKey: 'deepseek',
+    name: { en: 'DeepSeek', zh: 'DeepSeek' },
+    providerLabelKey: 'deepseekProvider',
+    backendHintKey: 'backendHintDeepseek',
+    protocol: 'deepseek-asr',
+    fields: DEEPSEEK_FIELDS,
+    credentialField: 'cloudAsrDeepseekApiKey',
+    endpointKind: 'fixed',
+    modelStrategy: 'static',
+    realtime: false,
+    endpointEditable: false,
+    apiKeyRequired: true
+  },
   {
     id: 'groq',
     storageKey: 'groq',
@@ -513,6 +537,7 @@ export function cloudAsrEndpointFor(settings: Pick<EarsSettings, 'cloudAsrProvid
       if (entry.protocol === 'deepgram') return 'https://api.deepgram.com/v1/listen'
       if (entry.protocol === 'tencent') return 'https://asr.tencentcloudapi.com/'
       if (entry.protocol === 'volcengine') return `https://${VOLCENGINE_API_HOST}`
+      if (entry.protocol === 'deepseek-asr') return DEEPSEEK_ASR_ENDPOINT
       return entry.baseUrl === undefined ? '' : `${entry.baseUrl.replace(/\/+$/, '')}/audio/transcriptions`
     case 'mimo':
       return mimoEndpoint(settings.cloudAsrMimoService, settings.cloudAsrMimoCluster)
@@ -544,7 +569,8 @@ export function cloudAsrCredentialFor(settings: Pick<EarsSettings, 'cloudAsrProv
 }
 
 export function cloudAsrModelFor(settings: Pick<EarsSettings, 'cloudAsrProvider' | CloudAsrModelField>): string {
-  const fieldName = cloudAsrModelField(settings.cloudAsrProvider) ?? 'cloudAsrGroqModel'
+  const fieldName = cloudAsrModelField(settings.cloudAsrProvider)
+  if (fieldName === undefined) return ''
   const model = cloudAsrFieldValue(settings, fieldName).trim()
   return model !== '' ? model : cloudProviderEntry(settings.cloudAsrProvider)?.defaultModel ?? ''
 }
@@ -556,7 +582,9 @@ export function cloudAsrModelFor(settings: Pick<EarsSettings, 'cloudAsrProvider'
 export function isCloudConfigurationValid(settings: Pick<EarsSettings, 'asrBackend' | 'cloudAsrProvider' | CloudAsrSettingField>): boolean {
   if (settings.asrBackend !== 'cloud-openai') return true
   const entry = cloudProviderEntry(settings.cloudAsrProvider)
-  if (entry === undefined || cloudAsrModelFor(settings) === '') return false
+  if (entry === undefined) return false
+  // A provider without a model field (DeepSeek ASR) has no model requirement.
+  if (entry.modelField !== undefined && cloudAsrModelFor(settings) === '') return false
 
   return entry.fields
     .filter((definition) => definition.required && definition.kind !== 'credential' && definition.kind !== 'model' && isCloudAsrFieldActive(settings, definition))
@@ -569,8 +597,10 @@ export function isCloudConfigurationValid(settings: Pick<EarsSettings, 'asrBacke
 /** Whether the cloud ASR backend has all required credentials and configuration to transcribe. */
 export function isCloudAsrReady(settings: Pick<EarsSettings, 'cloudAsrProvider' | CloudAsrSettingField>): boolean {
   const entry = cloudProviderEntry(settings.cloudAsrProvider)
+  if (entry === undefined) return false
   const model = cloudAsrModelFor(settings)
-  if (entry === undefined || model === '') return false
+  // A provider without a model field (DeepSeek ASR) skips the model requirement.
+  if (entry.modelField !== undefined && model === '') return false
   if (entry.protocol === 'deepgram' && isDeepgramFluxModel(model)) return false
   if (!isCloudConfigurationValid({ ...settings, asrBackend: 'cloud-openai' })) return false
 

@@ -81,6 +81,15 @@ describe('prepareRecordedAudioForBackend', () => {
     })
     expect(mimo.mimeType).toBe('audio/wav')
 
+    const deepseek = await prepareRecordedAudioForBackend('cloud-openai', raw, {
+      cloudProvider: 'deepseek',
+      createAudioContext: () => ({
+        decodeAudioData: async () => audioBuffer([Float32Array.from([0])]),
+        close: async () => undefined
+      })
+    })
+    expect(deepseek.mimeType).toBe('audio/wav')
+
     const local = await prepareRecordedAudioForBackend('local-whisper', raw, {
       createAudioContext: () => ({
         decodeAudioData: async () => audioBuffer([Float32Array.from([0])]),
