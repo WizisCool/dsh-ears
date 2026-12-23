@@ -109,6 +109,8 @@ dsh plugin --profile web remove dsh-ears
 
 > **本地 Whisper**：基于 `@fugood/whisper.node` 本地运行 whisper.cpp（原生运行时在独立工作进程中，原生崩溃不会拖垮 Host 及其它会话），无需 Python、FFmpeg 或外部依赖。支持在设置页下载管理 GGML 模型（`tiny`（默认）至 `turbo`），并可选 `default`（自动）、`vulkan` 或 `cuda` 加速。
 >
+> **Deepgram 中英混说**　选择 `nova-3` 或 `nova-3-general`，在「识别语言」填入 `multi`，即可看到「[语言提示](https://developers.deepgram.com/docs/nova-3-language-prompting)」。默认的 `zh,en` 会优先识别普通话和英语，仍可识别其他语言。可用逗号分隔多个语言代码，或清空提示以取消偏好。预录音频和实时音频均支持，实时转写会在下次连接时使用新设置。
+>
 > **阿里云百炼**：升级后的控制台使用业务空间专属域名（华北2 北京为 `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com`，新加坡为 `https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com`）。请填写该 API Host 和**同步模型 ID**（如 `qwen3-asr-flash`、`qwen-audio-3.1-asr-flash`、`fun-asr-flash-2026-06-15`），不要填控制台显示名称，也不要使用 `-filetrans`、`-streaming`、`-message`、`-realtime` 变体，这些模型走异步任务或 WebSocket 接口，dsh-ears 不支持。
 >
 > **火山引擎**：仅支持新版控制台的 API Key（`X-Api-Key`）鉴权（不支持旧版 AppID + Access Token），可在[控制台 API Key 管理](https://console.volcengine.com/speech/new/setting/apikeys)页面获取。

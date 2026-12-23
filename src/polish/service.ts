@@ -344,6 +344,7 @@ export class PolishService extends TypertRemoteService {
           audio,
           mimeType,
           language: settings.cloudAsrDeepgramLanguage,
+          languageHints: settings.cloudAsrDeepgramLanguageHints,
           endpoint,
           model,
           credential,
@@ -461,6 +462,7 @@ export class PolishService extends TypertRemoteService {
           apiKey: settings.cloudAsrDeepgramApiKey,
           model,
           language: settings.cloudAsrDeepgramLanguage,
+          languageHints: settings.cloudAsrDeepgramLanguageHints,
           signal
         })
       } else if (settings.cloudAsrProvider === 'volcengine') {

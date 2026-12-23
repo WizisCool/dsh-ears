@@ -85,6 +85,14 @@ describe('settings Remote contract', () => {
     expect(() => earsSettingsPatchSchema.parse({ cloudAsrDeepgramService: 'unsupported-service' })).toThrow()
   })
 
+  it('accepts Deepgram hint edits and explicit clears without allowing other provider hint fields', () => {
+    for (const cloudAsrDeepgramLanguageHints of ['ja,en', '']) {
+      expect(earsSettingsPatchSchema.parse({ cloudAsrDeepgramLanguageHints })).toEqual({ cloudAsrDeepgramLanguageHints })
+    }
+    expect(earsSettingsPatchSchema.parse({ cloudAsrGroqLanguageHints: 'zh,en' })).toEqual({})
+    expect(() => earsSettingsPatchSchema.parse({ cloudAsrDeepgramLanguageHints: ['zh', 'en'] })).toThrow()
+  })
+
   it('accepts the supported MiMo service and cluster identifiers', () => {
     expect(earsSettingsPatchSchema.parse({ cloudAsrMimoService: 'api' })).toEqual({ cloudAsrMimoService: 'api' })
     expect(earsSettingsPatchSchema.parse({ cloudAsrMimoService: 'token-plan' })).toEqual({ cloudAsrMimoService: 'token-plan' })
@@ -178,6 +186,7 @@ describe('settings Remote contract', () => {
         cloudAsrDeepgramApiKey: '',
         cloudAsrDeepgramModel: 'nova-3',
         cloudAsrDeepgramLanguage: '',
+        cloudAsrDeepgramLanguageHints: '',
         cloudAsrDeepgramService: 'recording-file',
         cloudAsrCustomApiKey: '',
         cloudAsrCustomEndpoint: '',
@@ -217,6 +226,7 @@ describe('settings Remote contract', () => {
       overridden: []
     })
     expect(parsed.settings.maxRecordingSeconds).toBe(120)
+    expect(parsed.settings.cloudAsrDeepgramLanguageHints).toBe('')
     expect(parsed.defaultPolishRoute).toEqual({ provider: 'deepseek-official', model: 'deepseek-v4-flash', reasoningEffort: 'high' })
     expect(parsed.recoveredSettingsFields).toEqual(['cloudAsrProvider'])
   })
@@ -268,6 +278,7 @@ describe('settings Remote contract', () => {
     const parsed = earsSettingsViewSchema.parse(legacyView)
     expect(parsed.settings.cloudAsrDeepgramApiKey).toBe('')
     expect(parsed.settings.cloudAsrDeepgramModel).toBe('nova-3')
+    expect(parsed.settings.cloudAsrDeepgramLanguageHints).toBe('zh,en')
     expect(parsed.settings.cloudAsrDeepgramService).toBe('recording-file')
     expect(parsed.cloudAsrDeepgramApiKeyConfigured).toBe(false)
   })

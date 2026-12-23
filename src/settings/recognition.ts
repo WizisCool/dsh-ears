@@ -49,6 +49,7 @@ export function mimoEndpoint(service: string, cluster: string): string {
 }
 
 export const DEEPGRAM_DEFAULT_MODEL = 'nova-3'
+export const DEEPGRAM_DEFAULT_LANGUAGE_HINTS = 'zh,en'
 export const DEEPGRAM_ASR_SERVICE_IDS = ['recording-file', 'realtime'] as const
 export type DeepgramAsrServiceId = typeof DEEPGRAM_ASR_SERVICE_IDS[number]
 export const DEEPGRAM_ASR_DEFAULT_SERVICE: DeepgramAsrServiceId = 'recording-file'

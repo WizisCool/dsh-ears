@@ -1,4 +1,4 @@
-import { DEEPGRAM_ASR_DEFAULT_SERVICE, DEEPGRAM_DEFAULT_MODEL, MIMO_ASR_DEFAULT_CLUSTER, MIMO_ASR_DEFAULT_SERVICE, MIMO_DEFAULT_MODEL, SILICONFLOW_DEFAULT_MODEL, VOLCENGINE_ASR_DEFAULT_SERVICE, VOLCENGINE_REALTIME_DEFAULT_MODEL, VOLCENGINE_RECORDING_DEFAULT_MODEL } from './recognition.js'
+import { DEEPGRAM_ASR_DEFAULT_SERVICE, DEEPGRAM_DEFAULT_LANGUAGE_HINTS, DEEPGRAM_DEFAULT_MODEL, MIMO_ASR_DEFAULT_CLUSTER, MIMO_ASR_DEFAULT_SERVICE, MIMO_DEFAULT_MODEL, SILICONFLOW_DEFAULT_MODEL, VOLCENGINE_ASR_DEFAULT_SERVICE, VOLCENGINE_REALTIME_DEFAULT_MODEL, VOLCENGINE_RECORDING_DEFAULT_MODEL } from './recognition.js'
 
 export const MAX_CLOUD_API_KEY_LENGTH = 512
 
@@ -17,6 +17,7 @@ export interface BailianSettings extends CloudAsrProviderSettings {
 }
 
 export interface DeepgramSettings extends CloudAsrProviderSettings {
+  languageHints: string
   service: string
 }
 
@@ -54,7 +55,7 @@ export interface CloudAsrSettings {
 
 export const DEFAULT_CLOUD_ASR_SETTINGS: CloudAsrSettings = Object.freeze({
   groq: Object.freeze({ apiKey: '', model: '', language: '' }),
-  deepgram: Object.freeze({ apiKey: '', model: DEEPGRAM_DEFAULT_MODEL, language: '', service: DEEPGRAM_ASR_DEFAULT_SERVICE }),
+  deepgram: Object.freeze({ apiKey: '', model: DEEPGRAM_DEFAULT_MODEL, language: '', languageHints: DEEPGRAM_DEFAULT_LANGUAGE_HINTS, service: DEEPGRAM_ASR_DEFAULT_SERVICE }),
   customOpenAi: Object.freeze({ apiKey: '', endpoint: '', model: '', language: '' }),
   bailian: Object.freeze({ apiKey: '', host: '', model: '', language: '' }),
   tencent: Object.freeze({ appId: '', secretId: '', secretKey: '', engineType: '16k_zh', service: 'recording-file' }),

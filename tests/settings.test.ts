@@ -44,7 +44,33 @@ const INITIAL_WHISPER_STATE: WhisperModelState = {
 
 type EffortsResult = RemoteResult<{ efforts: Array<{ id: string; name: string }> }>
 
-describe('Deepgram model UI candidates', () => {
+describe('Deepgram settings', () => {
+  it('keeps invalid language hints local and saves a corrected hint list independently', async () => {
+    const initial = { ...DEFAULT_EARS_SETTINGS, asrBackend: 'cloud-openai', cloudAsrProvider: 'deepgram', cloudAsrDeepgramLanguage: 'multi' }
+    const updateSettings = vi.fn(async (patch: Partial<EarsSettings>) => ({
+      ok: true as const, value: settingsViewFrom({ ...initial, ...patch })
+    }))
+    const controller = new EarsSettingsController(createRemote({
+      getSettings: async () => ({ ok: true as const, value: settingsViewFrom(initial) }),
+      updateSettings
+    }))
+    try {
+      await controller.refreshSettings()
+      const card = controller.getCardStore()
+      expect(card.getSnapshot().cloudAsrDeepgramLanguageHints).toMatchObject({ text: 'zh,en', invalid: false })
+      controller.actions().edit('cloudAsrDeepgramLanguageHints', 'zh,xx')
+      expect(card.getSnapshot().cloudAsrDeepgramLanguageHints.invalid).toBe(true)
+      await controller.actions().save()
+      expect(updateSettings).not.toHaveBeenCalled()
+      controller.actions().edit('cloudAsrDeepgramLanguageHints', 'zh-Hans,ja')
+      await controller.actions().save()
+      expect(updateSettings).toHaveBeenCalledWith({ cloudAsrDeepgramLanguageHints: 'zh-Hans,ja' })
+      expect(card.getSnapshot().cloudAsrDeepgramLanguageHints).toMatchObject({ text: 'zh-Hans,ja', invalid: false })
+    } finally {
+      controller.dispose()
+    }
+  })
+
   it('does not replace a successful empty service-filtered catalog with static models', () => {
     expect(deepgramModelCandidates('recording-file', {
       status: 'ready',

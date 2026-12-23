@@ -54,6 +54,7 @@ export const EarsSettingsSchema = s.object({
       apiKey: s.string().role('secret').default(DEFAULT_CLOUD_ASR_SETTINGS.deepgram.apiKey).description('Deepgram API key').loose().volatile(),
       model: s.string().default(DEFAULT_CLOUD_ASR_SETTINGS.deepgram.model).description('Deepgram ASR model, for example nova-3').loose().volatile(),
       language: s.string().default(DEFAULT_CLOUD_ASR_SETTINGS.deepgram.language).description('Transcription language; leave empty for automatic detection').loose().volatile(),
+      languageHints: s.string().default(DEFAULT_CLOUD_ASR_SETTINGS.deepgram.languageHints).description('Comma-separated language hints for Nova-3 with language=multi, empty to disable').loose().volatile(),
       service: s.string().default(DEFAULT_CLOUD_ASR_SETTINGS.deepgram.service).description(`Deepgram ASR service: ${DEEPGRAM_ASR_SERVICE_IDS.join(', ')}`).loose().volatile()
     }).description('Deepgram cloud ASR').collapse(),
     customOpenAi: s.object({

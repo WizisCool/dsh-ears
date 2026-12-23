@@ -1,32 +1,39 @@
 import { EARS_ERROR_CODES, EarsError } from '../errors.js'
+import { DEEPGRAM_DEFAULT_LANGUAGE_HINTS, DEEPGRAM_DEFAULT_MODEL } from '../settings/recognition.js'
 import { joinSpacedSegments } from '../text-join.js'
-import { assertDeepgramModelSupported } from './deepgram-compatibility.js'
-export { isDeepgramFluxModel } from './deepgram-compatibility.js'
+import { assertDeepgramModelSupported, DEEPGRAM_INVALID_HINTS_MESSAGE, parseDeepgramLanguageHints, supportsDeepgramLanguageHints } from './deepgram-compatibility.js'
 import { readBoundedText } from './transport.js'
 
+export { isDeepgramFluxModel } from './deepgram-compatibility.js'
+export { DEEPGRAM_DEFAULT_MODEL }
 export const DEEPGRAM_API_HOST = 'api.deepgram.com'
-export const DEEPGRAM_DEFAULT_MODEL = 'nova-3'
 export const DEEPGRAM_RECORDING_TIMEOUT_MS = 120_000
 export const DEEPGRAM_REALTIME_OPEN_TIMEOUT_MS = 15_000
 export const DEEPGRAM_REALTIME_FINISH_TIMEOUT_MS = 5_000
 const DEEPGRAM_MAX_RESPONSE_BYTES = 1 * 1024 * 1024
 
-export interface DeepgramRecordingAsrOptions {
-  readonly audio: Uint8Array
-  readonly mimeType: string
+interface DeepgramListenOptions {
   readonly language?: string
+  readonly languageHints?: string
   readonly endpoint?: string
   readonly model?: string
+}
+
+interface DeepgramUrlOptions extends DeepgramListenOptions {
+  readonly smartFormat?: boolean
+  readonly punctuate?: boolean
+}
+
+export interface DeepgramRecordingAsrOptions extends DeepgramListenOptions {
+  readonly audio: Uint8Array
+  readonly mimeType: string
   readonly credential: string
   readonly signal?: AbortSignal
   readonly fetch?: typeof globalThis.fetch
 }
 
-export interface DeepgramRealtimeAsrOptions {
+export interface DeepgramRealtimeAsrOptions extends DeepgramListenOptions {
   readonly apiKey: string
-  readonly model?: string
-  readonly language?: string
-  readonly endpoint?: string
   readonly signal?: AbortSignal
   readonly webSocketFactory?: (url: string, protocols?: string | string[]) => DeepgramWebSocket
 }
@@ -52,13 +59,25 @@ export interface DeepgramWebSocketEvent {
   readonly reason?: string
 }
 
-export function deepgramListenUrl(options: {
-  endpoint?: string
-  model?: string
-  language?: string
-  smartFormat?: boolean
-  punctuate?: boolean
-}): string {
+function setDeepgramLanguage(url: URL, model: string, options: DeepgramListenOptions): void {
+  const params = url.searchParams
+  const language = options.language?.trim()
+  params.delete('language_hint')
+  params.delete('detect_language')
+  if (!language || language === 'auto') {
+    params.delete('language')
+    // Only pre-recorded audio supports detect_language.
+    if (url.protocol === 'https:') params.set('detect_language', 'true')
+    return
+  }
+  params.set('language', language)
+  if (!supportsDeepgramLanguageHints(model, language)) return
+  const hints = parseDeepgramLanguageHints(options.languageHints ?? DEEPGRAM_DEFAULT_LANGUAGE_HINTS)
+  if (hints === undefined) throw new EarsError(EARS_ERROR_CODES.asrUnexpected, DEEPGRAM_INVALID_HINTS_MESSAGE)
+  for (const hint of hints) params.append('language_hint', hint)
+}
+
+export function deepgramListenUrl(options: DeepgramUrlOptions): string {
   const base = (options.endpoint && options.endpoint.trim() !== '')
     ? options.endpoint.trim()
     : `https://${DEEPGRAM_API_HOST}/v1/listen`
@@ -81,25 +100,11 @@ export function deepgramListenUrl(options: {
     url.searchParams.set('punctuate', 'true')
   }
 
-  const lang = options.language?.trim()
-  if (lang !== undefined && lang !== '' && lang !== 'auto') {
-    url.searchParams.delete('detect_language')
-    url.searchParams.set('language', lang)
-  } else {
-    url.searchParams.delete('language')
-    url.searchParams.set('detect_language', 'true')
-  }
-
+  setDeepgramLanguage(url, model, options)
   return url.toString()
 }
 
-export function deepgramRealtimeUrl(options: {
-  endpoint?: string
-  model?: string
-  language?: string
-  smartFormat?: boolean
-  punctuate?: boolean
-}): string {
+export function deepgramRealtimeUrl(options: DeepgramUrlOptions): string {
   const base = (options.endpoint && options.endpoint.trim() !== '')
     ? options.endpoint.trim()
     : `wss://${DEEPGRAM_API_HOST}/v1/listen`
@@ -128,15 +133,7 @@ export function deepgramRealtimeUrl(options: {
     url.searchParams.set('punctuate', 'true')
   }
 
-  const lang = options.language?.trim()
-  if (lang === undefined || lang === '' || lang === 'auto') {
-    url.searchParams.delete('language')
-    url.searchParams.delete('detect_language')
-  } else {
-    url.searchParams.delete('detect_language')
-    url.searchParams.set('language', lang)
-  }
-
+  setDeepgramLanguage(url, model, options)
   return url.toString()
 }
 
@@ -178,11 +175,7 @@ export async function transcribeDeepgramAsr(options: DeepgramRecordingAsrOptions
   assertDeepgramModelSupported(options.model ?? DEEPGRAM_DEFAULT_MODEL)
 
   const fetchImpl = options.fetch ?? globalThis.fetch
-  const url = deepgramListenUrl({
-    endpoint: options.endpoint,
-    model: options.model,
-    language: options.language
-  })
+  const url = deepgramListenUrl(options)
 
   const controller = new AbortController()
   if (options.signal?.aborted) controller.abort(options.signal.reason)
@@ -265,11 +258,7 @@ export class DeepgramRealtimeAsrSession {
     const apiKey = this.options.apiKey.trim()
     if (apiKey === '') throw new EarsError(EARS_ERROR_CODES.asrApiKeyNotConfigured, 'Deepgram API key is not configured')
     assertDeepgramModelSupported(this.options.model ?? DEEPGRAM_DEFAULT_MODEL)
-    const url = deepgramRealtimeUrl({
-      endpoint: this.options.endpoint,
-      model: this.options.model,
-      language: this.options.language
-    })
+    const url = deepgramRealtimeUrl(this.options)
 
     const factory = this.options.webSocketFactory ?? defaultWebSocketFactory
     this.socket = factory(url, ['token', apiKey])
