@@ -6,6 +6,7 @@ import {
   CLOUD_ASR_PROVIDER_IDS,
   DEEPGRAM_ASR_DEFAULT_SERVICE,
   DEEPGRAM_ASR_SERVICE_IDS,
+  DEEPGRAM_DEFAULT_LANGUAGE_HINTS,
   DEEPGRAM_DEFAULT_MODEL,
   MIMO_ASR_CLUSTERS,
   MIMO_ASR_DEFAULT_CLUSTER,
@@ -46,6 +47,7 @@ export {
   CLOUD_ASR_PROVIDER_IDS,
   DEEPGRAM_ASR_DEFAULT_SERVICE,
   DEEPGRAM_ASR_SERVICE_IDS,
+  DEEPGRAM_DEFAULT_LANGUAGE_HINTS,
   DEEPGRAM_DEFAULT_MODEL,
   MIMO_ASR_CLUSTERS,
   MIMO_ASR_DEFAULT_CLUSTER,
@@ -99,6 +101,7 @@ export interface EarsSettings {
   cloudAsrDeepgramApiKey: string
   cloudAsrDeepgramModel: string
   cloudAsrDeepgramLanguage: string
+  cloudAsrDeepgramLanguageHints: string
   cloudAsrDeepgramService: string
   cloudAsrCustomApiKey: string
   cloudAsrCustomEndpoint: string
@@ -151,6 +154,7 @@ export const DEFAULT_EARS_SETTINGS: EarsSettings = Object.freeze({
   cloudAsrDeepgramApiKey: '',
   cloudAsrDeepgramModel: DEEPGRAM_DEFAULT_MODEL,
   cloudAsrDeepgramLanguage: '',
+  cloudAsrDeepgramLanguageHints: DEEPGRAM_DEFAULT_LANGUAGE_HINTS,
   cloudAsrDeepgramService: DEEPGRAM_ASR_DEFAULT_SERVICE,
   cloudAsrCustomApiKey: '',
   cloudAsrCustomEndpoint: '',

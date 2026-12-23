@@ -819,6 +819,44 @@ describe('PolishService', () => {
     expect(transcribe).toHaveBeenCalledWith(expect.objectContaining({ model: 'tiny', variant: 'cuda' }))
   })
 
+  it('passes the saved Deepgram hints to both Listen transports', async () => {
+    const requests: URL[] = []
+    vi.stubGlobal('fetch', async (url: string) => {
+      requests.push(new URL(url))
+      return Response.json({ results: { channels: [{ alternatives: [{ transcript: 'hello' }] }] } })
+    })
+    vi.stubGlobal('WebSocket', class extends EventTarget {
+      constructor(url: string) {
+        super()
+        requests.push(new URL(url))
+        queueMicrotask(() => this.dispatchEvent(new Event('open')))
+      }
+      close() {}
+    })
+    try {
+      const context = createContext({}, {
+        ...DEFAULT_EARS_SETTINGS, asrBackend: 'cloud-openai', cloudAsrProvider: 'deepgram',
+        cloudAsrDeepgramApiKey: 'YOUR_API_KEY', cloudAsrDeepgramLanguage: 'multi'
+      })
+      fibers.push(await context.plugin(PolishService))
+      const service = context.get('dshEarsPolish')
+      if (service === undefined) throw new Error('Polish service is missing')
+      const { signal } = new AbortController()
+      await service.updateSettings({ cloudAsrDeepgramLanguageHints: 'ja,en' }, signal)
+      await expect(service.transcribe('AQ==', 'audio/wav', signal)).resolves.toEqual({ status: 'ok', text: 'hello' })
+      await service.updateSettings({ cloudAsrDeepgramService: 'realtime' }, signal)
+      const { sessionId } = await service.startRealtime(signal)
+      await service.cancelRealtime(sessionId)
+      expect(requests.map(url => url.protocol)).toEqual(['https:', 'wss:'])
+      for (const url of requests) {
+        expect(url.searchParams.get('language')).toBe('multi')
+        expect(url.searchParams.getAll('language_hint')).toEqual(['ja', 'en'])
+      }
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('passes each cloud provider its own recognition language', async () => {
     const openAi = vi.mocked(transcribeOpenAICompatible)
     const dashscope = vi.mocked(transcribeDashScopeAsr)
@@ -1152,6 +1190,7 @@ describe('PolishService', () => {
   it.each([
     ['Whisper acceleration', { localWhisperAcceleration: 'tensorrt' }, 'Whisper acceleration'],
     ['Deepgram service', { cloudAsrDeepgramService: 'batch' }, 'Deepgram ASR service'],
+    ['Deepgram language hint', { cloudAsrDeepgramLanguageHints: 'zh,xx' }, 'Deepgram language hints'],
     ['Tencent service', { cloudAsrTencentService: 'batch' }, 'Tencent Cloud ASR service'],
     ['MiMo service', { cloudAsrMimoService: 'anonymous' }, 'Unknown dsh-ears MiMo ASR service'],
     ['MiMo cluster', { cloudAsrMimoCluster: 'moon' }, 'Unknown dsh-ears MiMo cluster'],

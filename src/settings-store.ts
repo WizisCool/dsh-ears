@@ -225,6 +225,11 @@ export function normalizeStoredEarsSettings(raw: unknown): StoredEarsSettings {
           ownText(deepgramLegacy, 'language'),
           ownText(record, 'cloudAsrDeepgramLanguage')
         ) ?? DEFAULT_CLOUD_ASR_SETTINGS.deepgram.language,
+        languageHints: firstDefinedText(
+          ownText(deepgramSlot, 'languageHints'),
+          ownText(deepgramLegacy, 'languageHints'),
+          ownText(record, 'cloudAsrDeepgramLanguageHints')
+        ) ?? DEFAULT_CLOUD_ASR_SETTINGS.deepgram.languageHints,
         service: deepgramService
       },
       customOpenAi: {
@@ -480,6 +485,7 @@ export function flattenOverriddenSettings(raw: unknown, secrets: readonly { path
     { path: ['deepgram', 'apiKey'], field: 'cloudAsrDeepgramApiKey' },
     { path: ['deepgram', 'model'], field: 'cloudAsrDeepgramModel' },
     { path: ['deepgram', 'language'], field: 'cloudAsrDeepgramLanguage' },
+    { path: ['deepgram', 'languageHints'], field: 'cloudAsrDeepgramLanguageHints' },
     { path: ['deepgram', 'service'], field: 'cloudAsrDeepgramService' },
     { path: ['customOpenAi', 'apiKey'], field: 'cloudAsrCustomApiKey' },
     { path: ['customOpenAi', 'endpoint'], field: 'cloudAsrCustomEndpoint' },

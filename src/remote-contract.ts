@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ASR_BACKEND_IDS, CLOUD_ASR_PROVIDER_IDS, DEEPGRAM_ASR_DEFAULT_SERVICE, DEEPGRAM_ASR_SERVICE_IDS, DEEPGRAM_DEFAULT_MODEL, MAX_CLOUD_API_KEY_LENGTH, MIMO_ASR_CLUSTERS, MIMO_ASR_DEFAULT_CLUSTER, MIMO_ASR_DEFAULT_SERVICE, MIMO_ASR_SERVICE_IDS, MIMO_DEFAULT_MODEL, SETTINGS_DISPLAY_NAME_IDS, SILICONFLOW_DEFAULT_MODEL, TENCENT_ASR_SERVICE_IDS, VOLCENGINE_ASR_DEFAULT_SERVICE, VOLCENGINE_ASR_SERVICE_IDS, VOLCENGINE_REALTIME_DEFAULT_MODEL, VOLCENGINE_REALTIME_MODEL_IDS, VOLCENGINE_RECORDING_DEFAULT_MODEL, VOLCENGINE_RECORDING_MODEL_IDS, WHISPER_ACCELERATION_IDS, WHISPER_MODEL_IDS } from './config.js'
+import { ASR_BACKEND_IDS, CLOUD_ASR_PROVIDER_IDS, DEEPGRAM_ASR_DEFAULT_SERVICE, DEEPGRAM_ASR_SERVICE_IDS, DEEPGRAM_DEFAULT_LANGUAGE_HINTS, DEEPGRAM_DEFAULT_MODEL, MAX_CLOUD_API_KEY_LENGTH, MIMO_ASR_CLUSTERS, MIMO_ASR_DEFAULT_CLUSTER, MIMO_ASR_DEFAULT_SERVICE, MIMO_ASR_SERVICE_IDS, MIMO_DEFAULT_MODEL, SETTINGS_DISPLAY_NAME_IDS, SILICONFLOW_DEFAULT_MODEL, TENCENT_ASR_SERVICE_IDS, VOLCENGINE_ASR_DEFAULT_SERVICE, VOLCENGINE_ASR_SERVICE_IDS, VOLCENGINE_REALTIME_DEFAULT_MODEL, VOLCENGINE_REALTIME_MODEL_IDS, VOLCENGINE_RECORDING_DEFAULT_MODEL, VOLCENGINE_RECORDING_MODEL_IDS, WHISPER_ACCELERATION_IDS, WHISPER_MODEL_IDS } from './config.js'
 import type { AsrBackendId, EarsSettings, PolishRoute, WhisperAccelerationId } from './config.js'
 import type { EarsErrorCode, EarsErrorParams } from './errors.js'
 import type { AsrBackendInfo } from './asr/types.js'
@@ -23,6 +23,7 @@ export const earsSettingsSchema = z.object({
   cloudAsrDeepgramApiKey: z.string().default(''),
   cloudAsrDeepgramModel: z.string().default(DEEPGRAM_DEFAULT_MODEL),
   cloudAsrDeepgramLanguage: z.string().default(''),
+  cloudAsrDeepgramLanguageHints: z.string().default(DEEPGRAM_DEFAULT_LANGUAGE_HINTS),
   cloudAsrDeepgramService: z.string().default(DEEPGRAM_ASR_DEFAULT_SERVICE),
   cloudAsrCustomApiKey: z.string(),
   cloudAsrCustomEndpoint: z.string(),
@@ -75,6 +76,7 @@ export const earsSettingsPatchSchema = z.object({
   cloudAsrDeepgramApiKey: cloudCredentialSchema.optional(),
   cloudAsrDeepgramModel: z.string().optional(),
   cloudAsrDeepgramLanguage: z.string().optional(),
+  cloudAsrDeepgramLanguageHints: z.string().optional(),
   cloudAsrDeepgramService: z.enum(DEEPGRAM_ASR_SERVICE_IDS).optional(),
   cloudAsrCustomApiKey: cloudCredentialSchema.optional(),
   cloudAsrCustomEndpoint: z.string().optional(),

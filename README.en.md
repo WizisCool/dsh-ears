@@ -109,6 +109,8 @@ Transcription results are always written to an editable draft and are never sent
 
 > **Local Whisper**: Runs whisper.cpp locally via `@fugood/whisper.node` in a dedicated worker process, so a native crash does not take down the host or its other sessions, without Python, FFmpeg, or external dependencies. Supports downloading and managing GGML models (`tiny` (default) through `turbo`) in settings, with `default` (auto), `vulkan`, or `cuda` acceleration.
 >
+> **Deepgram multilingual recognition** — Choose `nova-3` or `nova-3-general` and set **Recognition language** to `multi` to show **[Language hints](https://developers.deepgram.com/docs/nova-3-language-prompting)**. The default `zh,en` favors Mandarin and English while allowing other languages. Enter comma-separated codes or clear the field for no preference. Hints apply to both pre-recorded audio and live streams.
+>
 > **Alibaba Cloud Model Studio**: the upgraded console issues a workspace-specific API host (Beijing: `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com`; Singapore: `https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com`). Enter that host and a **synchronous model ID** (`qwen3-asr-flash`, `qwen-audio-3.1-asr-flash`, or `fun-asr-flash-2026-06-15`), not the console display name and not a `-filetrans`, `-streaming`, `-message`, or `-realtime` variant — those use asynchronous or WebSocket APIs that dsh-ears does not support.
 >
 > **Volcengine**: Accepts only the new-console API Key (`X-Api-Key`) authentication (legacy AppID + Access Token is not supported). Obtain keys from the [console API Key page](https://console.volcengine.com/speech/new/setting/apikeys).

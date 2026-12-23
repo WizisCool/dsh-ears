@@ -4,6 +4,26 @@ import { CLOUD_ASR_PROVIDERS } from '../src/asr/providers.js'
 import { applyFlatSettingsPatch, defaultStoredEarsSettings, flatSettingsPatchToStoredPatch, flattenOverriddenSettings, flattenStoredSettings, normalizeStoredEarsSettings, storedSettingsNeedRewrite, unflattenEarsSettings } from '../src/settings-store.js'
 
 describe('canonical Host settings slots', () => {
+  it('defaults missing Deepgram hints without undoing an explicit clear or changing the language', () => {
+    const before = { schemaVersion: 4, cloudAsr: { deepgram: { language: 'multi', service: 'realtime' } } }
+    expect(flattenStoredSettings(before)).toMatchObject({
+      cloudAsrDeepgramLanguage: 'multi', cloudAsrDeepgramLanguageHints: 'zh,en', cloudAsrDeepgramService: 'realtime'
+    })
+    const custom = applyFlatSettingsPatch(before, { cloudAsrDeepgramLanguageHints: 'ja,en' })
+    expect(custom.cloudAsr.deepgram.languageHints).toBe('ja,en')
+    const cleared = applyFlatSettingsPatch(custom, { cloudAsrDeepgramLanguageHints: '' })
+    expect(flattenStoredSettings(cleared)).toMatchObject({
+      cloudAsrDeepgramLanguage: 'multi', cloudAsrDeepgramLanguageHints: '', cloudAsrDeepgramService: 'realtime'
+    })
+  })
+
+  it('keeps imported Deepgram hints while giving an explicit nested clear precedence', () => {
+    const flat = { cloudAsrDeepgramLanguage: 'multi', cloudAsrDeepgramLanguageHints: 'ja,en' }
+    expect(normalizeStoredEarsSettings(flat).cloudAsr.deepgram).toMatchObject({ language: 'multi', languageHints: 'ja,en' })
+    const nested = { ...flat, schemaVersion: 4, cloudAsr: { deepgram: { languageHints: '' } } }
+    expect(flattenStoredSettings(nested).cloudAsrDeepgramLanguageHints).toBe('')
+  })
+
   it('fills and normalizes the Volcengine slot without legacy data', () => {
     const stored = normalizeStoredEarsSettings({ schemaVersion: 4 })
     expect(stored.cloudAsr.volcengine).toEqual({ apiKey: '', service: 'recording-file', realtimeModel: 'volc.seedasr.sauc.duration', recordingModel: 'volc.seedasr.auc', language: '' })
@@ -55,7 +75,7 @@ describe('canonical Host settings slots', () => {
     })
     expect(stored.recognition.localWhisper).toEqual({ model: 'tiny', acceleration: 'cuda', language: '' })
     expect(stored.cloudAsr.groq).toEqual({ apiKey: 'gsk_groq', model: 'whisper-large-v3-turbo', language: '' })
-    expect(stored.cloudAsr.deepgram).toEqual({ apiKey: '', model: 'nova-3', language: '', service: 'recording-file' })
+    expect(stored.cloudAsr.deepgram).toEqual({ apiKey: '', model: 'nova-3', language: '', languageHints: 'zh,en', service: 'recording-file' })
     expect(stored.cloudAsr.customOpenAi).toEqual({
       apiKey: 'sk_openai',
       endpoint: 'https://asr.example.test/audio/transcriptions',

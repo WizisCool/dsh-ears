@@ -23,7 +23,7 @@ import {
 import type { CloudAsrProviderId } from '../settings/recognition.js'
 import type { EarsSettings } from '../config.js'
 import type { CloudAsrModelCapabilities, CloudAsrModelTransport } from './types.js'
-import { isDeepgramFluxModel } from './deepgram-compatibility.js'
+import { DEEPGRAM_INVALID_HINTS_MESSAGE, isDeepgramFluxModel, parseDeepgramLanguageHints } from './deepgram-compatibility.js'
 import { EARS_ERROR_CODES, EarsError } from '../errors.js'
 
 /**
@@ -37,6 +37,7 @@ export type CloudAsrFieldKind =
   | 'credential'
   | 'model'
   | 'language'
+  | 'language-hints'
   | 'endpoint'
   | 'host'
   | 'service'
@@ -80,6 +81,7 @@ export type CloudAsrSettingField =
   | CloudAsrCredentialField
   | CloudAsrModelField
   | CloudAsrLanguageField
+  | 'cloudAsrDeepgramLanguageHints'
   | 'cloudAsrCustomEndpoint'
   | 'cloudAsrBailianHost'
   | 'cloudAsrDeepgramService'
@@ -175,7 +177,8 @@ const DEEPGRAM_FIELDS = [
   field({ field: 'cloudAsrDeepgramService', storageKey: 'service', kind: 'service', required: true, allowedValues: DEEPGRAM_ASR_SERVICE_IDS, invalidMessage: 'Unknown dsh-ears Deepgram ASR service', optionLabelKeys: { 'recording-file': 'deepgramRecordingService', realtime: 'deepgramRealtimeService' }, labelKey: 'deepgramService', hintKey: 'deepgramServiceHint' }),
   field({ field: 'cloudAsrDeepgramApiKey', storageKey: 'apiKey', kind: 'credential', required: true, maxLength: MAX_CLOUD_API_KEY_LENGTH, invalidMessage: 'dsh-ears Deepgram ASR API key is too long', labelKey: 'cloudKey', hintKey: 'cloudKeyHint' }),
   field({ field: 'cloudAsrDeepgramModel', storageKey: 'model', kind: 'model', required: true, editor: 'deepgram-model', labelKey: 'cloudModel', hintKey: 'deepgramModelHint' }),
-  field({ field: 'cloudAsrDeepgramLanguage', storageKey: 'language', kind: 'language', labelKey: 'language', hintKey: 'asrLanguageHint' })
+  field({ field: 'cloudAsrDeepgramLanguage', storageKey: 'language', kind: 'language', labelKey: 'language', hintKey: 'deepgramLanguageHint' }),
+  field({ field: 'cloudAsrDeepgramLanguageHints', storageKey: 'languageHints', kind: 'language-hints', labelKey: 'deepgramLanguageHints', hintKey: 'deepgramLanguageHintsHint', invalidMessage: DEEPGRAM_INVALID_HINTS_MESSAGE })
 ] as const
 
 const BAILIAN_FIELDS = [
@@ -611,6 +614,7 @@ export function validateCloudAsrFieldValue(definition: CloudAsrFieldDefinition, 
   if (definition.allowedValues !== undefined && !definition.allowedValues.includes(trimmed)) return false
   if (definition.kind === 'endpoint') return trimmed === '' || isHttpEndpoint(trimmed)
   if (definition.kind === 'host') return trimmed === '' || isBailianAsrHost(trimmed)
+  if (definition.kind === 'language-hints') return parseDeepgramLanguageHints(value) !== undefined
   return true
 }
 

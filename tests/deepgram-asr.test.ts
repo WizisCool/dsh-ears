@@ -30,6 +30,50 @@ describe('Deepgram model compatibility', () => {
 })
 
 describe('Deepgram URL builder', () => {
+  describe.each([
+    ['https', deepgramListenUrl],
+    ['wss', deepgramRealtimeUrl]
+  ] as const)('%s language hints', (scheme, buildUrl) => {
+    const endpoint = `${scheme}://api.deepgram.com/v1/listen?language_hint=fr&language_hint=es&tag=demo`
+
+    it('sends separate Mandarin and English hints by default in Nova-3 multilingual mode', () => {
+      const { searchParams } = new URL(buildUrl({ language: 'multi' }))
+      expect(searchParams.get('language')).toBe('multi')
+      expect(searchParams.getAll('language_hint')).toEqual(['zh', 'en'])
+      expect(searchParams.has('detect_language')).toBe(false)
+    })
+
+    it('replaces old hints, preserving order and regional codes without duplicates', () => {
+      const { searchParams } = new URL(buildUrl({
+        endpoint, model: 'nova-3-general', language: ' multi ', languageHints: ' zh-hk， en-US, ,ZH-HK, ja,'
+      }))
+      expect(searchParams.getAll('language_hint')).toEqual(['zh-HK', 'en-US', 'ja'])
+      expect(searchParams.get('tag')).toBe('demo')
+    })
+
+    it('accepts a single locale hint', () => {
+      const { searchParams } = new URL(buildUrl({ language: 'multi', languageHints: 'pt-BR' }))
+      expect(searchParams.getAll('language_hint')).toEqual(['pt-BR'])
+    })
+
+    it('rejects a malformed hint before opening a connection', () => {
+      expect(() => buildUrl({ language: 'multi', languageHints: 'zh,en&model=other' })).toThrow('Deepgram language hints')
+    })
+
+    it.each([
+      ['nova-3', 'multi', ''],
+      ['nova-3', 'multi', ' , ， '],
+      ['nova-3', 'zh', 'zh,en'],
+      ['nova-3', '', 'zh,en'],
+      ['nova-3', 'auto', 'zh,en'],
+      ['nova-2', 'multi', 'zh,en'],
+      ['nova-3-medical', 'multi', 'zh,en']
+    ])('omits cleared or inapplicable hints for %s / "%s" / "%s"', (model, language, languageHints) => {
+      const { searchParams } = new URL(buildUrl({ endpoint, model, language, languageHints }))
+      expect(searchParams.has('language_hint')).toBe(false)
+    })
+  })
+
   it('builds listen URL with defaults and auto language detection', () => {
     const url = new URL(deepgramListenUrl({}))
     expect(url.origin).toBe('https://api.deepgram.com')

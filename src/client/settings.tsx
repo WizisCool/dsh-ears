@@ -18,6 +18,7 @@ import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import { MAX_POLISH_PROMPT_LENGTH, MIMO_ASR_DEFAULT_CLUSTER, WHISPER_MODEL_IDS, effectiveRecognitionLanguage, settingsPageLabel } from '../config.js'
 import type { EarsSettings, PolishRoute } from '../config.js'
 import { DEFAULT_EARS_SETTINGS } from '../config.js'
+import { supportsDeepgramLanguageHints } from '../asr/deepgram-compatibility.js'
 import { CLOUD_ASR_PROVIDERS, cloudAsrBackendSelection, cloudAsrStaticModelsFor, cloudProviderEntry, type CloudAsrCredentialField, type CloudAsrProviderEntry } from '../asr/providers.js'
 import { POLISH_SYSTEM_PROMPT } from '../polish/prompts.js'
 import { EMPTY_SHORTCUT_RECORDER, formatModifierChord, formatShortcut, isReservedShortcut, reduceShortcutRecorder, shortcutRejectReason } from '../shortcut.js'
@@ -476,8 +477,11 @@ function CloudProviderFields({ provider, state, models, disabled, edit, setCrede
     {entry.fields.map((definition) => {
       const definitionState = state[definition.field] as { text: string; invalid: boolean }
       if (definition.visibleWhen !== undefined && (state[definition.visibleWhen.field] as { text: string }).text !== definition.visibleWhen.equals) return null
+      if (definition.kind === 'language-hints' && !supportsDeepgramLanguageHints(state.cloudAsrDeepgramModel.text, state.cloudAsrDeepgramLanguage.text)) return null
       const label = t(definition.labelKey as LocaleKey)
-      const hint = t(definition.hintKey as LocaleKey)
+      const hint = definition.kind === 'language-hints' && definitionState.invalid
+        ? t('deepgramLanguageHintsInvalid')
+        : t(definition.hintKey as LocaleKey)
       if (definition.kind === 'credential') {
         const configuredKey = `${definition.field}Configured` as keyof EarsCardState
         const pendingKey = `${definition.field}ClearPending` as keyof EarsCardState
