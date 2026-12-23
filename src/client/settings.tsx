@@ -370,14 +370,14 @@ function ValueRow({ label, value }: { label: string; value: string }) {
   )
 }
 
-function RowField({ label, hint, invalid, alert, warn, wide = false, children }: { label: string; hint: string; invalid?: boolean; alert?: boolean; warn?: boolean; wide?: boolean; children: ReactNode }) {
+function RowField({ label, hint, hintId, invalid, alert, warn, wide = false, children }: { label: string; hint: string; hintId?: string; invalid?: boolean; alert?: boolean; warn?: boolean; wide?: boolean; children: ReactNode }) {
   const showHint = hint !== ''
   const markInvalid = invalid === true
   return (
     <div className={`${styles.row} ${wide ? styles.rowWide : ''}`}>
       <div className={styles.rowText}>
         <div className={styles.rowTitle}>{label}</div>
-        {showHint ? <div className={`${styles.rowDesc} ${markInvalid ? styles.invalid : ''} ${warn === true ? styles.warning : ''}`} {...(alert === true || markInvalid ? { role: 'alert' } : {})}>{hint}</div> : null}
+        {showHint ? <div id={hintId} className={`${styles.rowDesc} ${markInvalid ? styles.invalid : ''} ${warn === true ? styles.warning : ''}`} {...(alert === true || markInvalid ? { role: 'alert' } : {})}>{hint}</div> : null}
       </div>
       <div className={styles.rowControl}>{children}</div>
     </div>
@@ -464,6 +464,7 @@ function ShortcutRecorderRow({ label, hint, value, disabled, invalid, onChange, 
 }
 
 function CloudProviderFields({ provider, state, models, disabled, edit, setCredential, clearCredential, undoCredentialClear, onBlur, onRetry, t }: { provider?: CloudAsrProviderEntry; state: EarsCardState; models: CloudModelsView; disabled: boolean; edit: (field: FieldName, text: string) => void; setCredential: (field: CloudAsrCredentialField, text: string) => void; clearCredential: (field: CloudAsrCredentialField) => void; undoCredentialClear: (field: CloudAsrCredentialField) => void; onBlur: () => void; onRetry: () => void; t: Translate }): ReactNode {
+  const languageHintsId = useId()
   const entry = provider ?? cloudProviderEntry('custom')
   if (entry === undefined) return null
   const editField = (field: FieldName, value: string): void => {
@@ -497,7 +498,7 @@ function CloudProviderFields({ provider, state, models, disabled, edit, setCrede
       if (definition.kind === 'model' && entry.modelStrategy === 'listing') {
         return <CloudModelRow key={definition.field} label={label} hint={hint} value={definitionState.text} models={models} disabled={disabled} onChange={(value) => editField(definition.field, value)} onRetry={onRetry} t={t} />
       }
-      return <TextRow key={definition.field} label={label} hint={hint} value={definitionState.text} disabled={disabled} invalid={definitionState.invalid} onChange={(event) => editField(definition.field, event.target.value)} onBlur={onBlur} />
+      return <TextRow key={definition.field} label={label} hint={hint} hintId={definition.kind === 'language-hints' ? languageHintsId : undefined} value={definitionState.text} disabled={disabled} invalid={definitionState.invalid} onChange={(event) => editField(definition.field, event.target.value)} onBlur={onBlur} />
     })}
   </>
 }
@@ -541,10 +542,10 @@ function SelectRow({ label, hint, value, options, entries, placeholder, disabled
   )
 }
 
-function TextRow({ label, hint, value, disabled, invalid, numeric, placeholder, onChange, onBlur }: { label: string; hint: string; value: string; disabled: boolean; invalid: boolean; numeric?: boolean; placeholder?: string; onChange: (event: ChangeEvent<HTMLInputElement>) => void; onBlur?: () => void }) {
+function TextRow({ label, hint, hintId, value, disabled, invalid, numeric, placeholder, onChange, onBlur }: { label: string; hint: string; hintId?: string; value: string; disabled: boolean; invalid: boolean; numeric?: boolean; placeholder?: string; onChange: (event: ChangeEvent<HTMLInputElement>) => void; onBlur?: () => void }) {
   return (
-    <RowField label={label} hint={hint} invalid={invalid}>
-      <Input className={styles.textInput} type={numeric ? 'number' : 'text'} value={value} placeholder={placeholder} disabled={disabled} aria-label={label} aria-invalid={invalid} onChange={onChange} onBlur={onBlur} />
+    <RowField label={label} hint={hint} hintId={hintId} invalid={invalid}>
+      <Input className={styles.textInput} type={numeric ? 'number' : 'text'} value={value} placeholder={placeholder} disabled={disabled} aria-label={label} aria-describedby={hintId} aria-invalid={invalid} onChange={onChange} onBlur={onBlur} />
     </RowField>
   )
 }
