@@ -31,7 +31,7 @@ The `master` 0.4.4 patch fixes three reported defects without moving the dsh flo
 The package has two faces:
 
 - Host: Cordis lifecycle, Host RPC, native `settings.section`, local/cloud ASR, and dsh `ctx.llm`.
-- Browser: composer microphone, session-scoped recognition card, Web Speech, MediaRecorder capture for final ASR, and `inputActions.setDraft()`.
+- Browser: composer microphone, session-scoped recognition card, Web Speech, MediaRecorder capture for final ASR, and revision-guarded `inputActions.captureInsertion()` / `insertText()` span writes.
 
 Web Speech runs in the browser and is not a PCM recorder. Local Whisper and file-based cloud ASR use a separate MediaRecorder source and a final-result Host RPC; Tencent realtime recognition uses a Host-owned WebSocket session with browser PCM chunks. Local Whisper receives browser-normalized mono 16 kHz PCM16 WAV, then uses a persistent whisper.node context. The first release does not switch backends during one recording.
 

@@ -2,232 +2,351 @@ import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_EARS_SETTINGS } from '../src/config.js'
 import { EARS_ERROR_CODES } from '../src/errors.js'
 import type { RemoteTextResult } from '../src/remote-contract.js'
-import { appendToDraft, commitTranscript, updateDraft } from '../src/client/voice-flow.js'
+import type { TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import {
+  applyLiveTranscript,
+  commitTranscript,
+  insertionSeparator,
+  type LiveDraftSession
+} from '../src/client/voice-flow.js'
 import { createVoiceStateSetter, VoiceInputSession } from '../src/client/voice-session.js'
 
-describe('voice draft flow', () => {
-  it('does not overwrite a manual edit made while final ASR is pending', () => {
-    const setDraft = vi.fn()
-    const setState = vi.fn()
-    const latestDraftRef = { current: 'manual edit' }
-    const remote = { polish: vi.fn() }
+interface ComposerOptions {
+  text?: string
+  quote?: string
+  caret?: number
+}
 
-    commitTranscript({
+/** Minimal composer that keeps an optional atomic quote beside the editable text. */
+function createComposer(options: ComposerOptions = {}) {
+  let text = options.text ?? ''
+  const quote = options.quote ?? null
+  let rev = 0
+  const detectLength = (): number => (quote === null ? 0 : 1) + text.length
+  let caret = options.caret ?? detectLength()
+  const toTextOffset = (offset: number): number => (quote === null ? offset : Math.max(0, offset - 1))
+  return {
+    get draft(): string {
+      return (quote === null ? '' : `> ${quote}`) + text
+    },
+    get quoteText(): string | null {
+      return quote
+    },
+    get rev(): number {
+      return rev
+    },
+    captureInsertion(): TokenSpan {
+      return { start: caret, end: caret, draftRev: rev }
+    },
+    insertText(value: string, span: TokenSpan): boolean {
+      if (span.draftRev !== rev) return false
+      if (span.start < 0 || span.end < span.start || span.end > detectLength()) return false
+      const start = toTextOffset(span.start)
+      const end = toTextOffset(span.end)
+      text = text.slice(0, start) + value + text.slice(end)
+      caret = span.start + value.length
+      rev += 1
+      return true
+    },
+    edit(next: string): void {
+      text = next
+      rev += 1
+    },
+    clear(): void {
+      text = ''
+      caret = quote === null ? 0 : 1
+      rev += 1
+    }
+  }
+}
+
+function createSession(baseDraft: string, insertionSpan: TokenSpan): LiveDraftSession {
+  return { baseDraft, insertionSpan, live: null, rawSpan: null }
+}
+
+const NO_POLISH = { ...DEFAULT_EARS_SETTINGS, polishingEnabled: false }
+const POLISH_ON = {
+  ...DEFAULT_EARS_SETTINGS,
+  polishingEnabled: true,
+  polishProvider: 'provider',
+  polishModel: 'model'
+}
+
+function commit(options: {
+  composer: ReturnType<typeof createComposer>
+  transcript: string
+  baseDraft: string
+  insertionSpan?: TokenSpan | null
+  appliedSpan?: TokenSpan
+  settings?: typeof DEFAULT_EARS_SETTINGS
+  remote?: unknown
+  setState?: ReturnType<typeof vi.fn>
+  latestDraftRef?: { current: string }
+  polishAbortRef?: { current: AbortController | null }
+  isCurrent?: () => boolean
+}): void {
+  commitTranscript({
+    transcript: options.transcript,
+    baseDraft: options.baseDraft,
+    insertionSpan: options.insertionSpan ?? null,
+    ...(options.appliedSpan === undefined ? {} : { appliedSpan: options.appliedSpan }),
+    settings: options.settings ?? NO_POLISH,
+    remote: (options.remote ?? { polish: vi.fn() }) as never,
+    setState: options.setState ?? vi.fn(),
+    latestDraftRef: options.latestDraftRef ?? { current: options.composer.draft },
+    actionsRef: { current: options.composer },
+    polishAbortRef: options.polishAbortRef ?? { current: null },
+    ...(options.isCurrent === undefined ? {} : { isCurrent: options.isCurrent })
+  })
+}
+
+describe('voice draft flow', () => {
+  it('inserts the transcript at the captured caret without replacing the draft', () => {
+    const composer = createComposer({ text: 'original draft' })
+    const latestDraftRef = { current: 'original draft' }
+    const setState = vi.fn()
+    const insertSpy = vi.spyOn(composer, 'insertText')
+
+    commit({
+      composer,
       transcript: 'recognized text',
       baseDraft: 'original draft',
-      requireUnchanged: true,
-      settings: DEFAULT_EARS_SETTINGS,
-      remote: remote as never,
+      insertionSpan: composer.captureInsertion(),
       setState,
-      latestDraftRef,
-      actionsRef: { current: { setDraft } },
-      polishAbortRef: { current: null }
+      latestDraftRef
     })
 
-    expect(setDraft).not.toHaveBeenCalled()
-    expect(remote.polish).not.toHaveBeenCalled()
+    expect(composer.draft).toBe('original draft recognized text')
+    expect(insertSpy).toHaveBeenCalledWith(' recognized text', { start: 14, end: 14, draftRev: 0 })
+    expect(latestDraftRef.current).toBe('original draft')
+    expect(setState).toHaveBeenCalledWith('idle')
+  })
+
+  it('keeps an atomic quote intact when voice text follows it', () => {
+    const composer = createComposer({ quote: '如果主人记得的是另一', text: ' ', caret: 2 })
+    const baseDraft = composer.draft
+    const setState = vi.fn()
+
+    commit({
+      composer,
+      transcript: '接下来我输入一段语音测试。',
+      baseDraft,
+      insertionSpan: composer.captureInsertion(),
+      setState
+    })
+
+    expect(composer.quoteText).toBe('如果主人记得的是另一')
+    expect(composer.draft).toBe('> 如果主人记得的是另一 接下来我输入一段语音测试。')
+    expect(setState).toHaveBeenCalledWith('idle')
+  })
+
+  it('does not overwrite a manual edit made while final ASR is pending', () => {
+    const composer = createComposer({ text: 'original draft' })
+    const insertionSpan = composer.captureInsertion()
+    composer.edit('manual edit')
+    const setState = vi.fn()
+    const polish = vi.fn()
+
+    commit({
+      composer,
+      transcript: 'recognized text',
+      baseDraft: 'original draft',
+      insertionSpan,
+      settings: POLISH_ON,
+      remote: { polish },
+      setState,
+      latestDraftRef: { current: 'manual edit' }
+    })
+
+    expect(composer.draft).toBe('manual edit')
+    expect(polish).not.toHaveBeenCalled()
     expect(setState).toHaveBeenCalledWith('idle')
   })
 
   it('commits into the composer after the user clears the draft', () => {
-    const setDraft = vi.fn()
+    const composer = createComposer({ text: 'original draft' })
+    const insertionSpan = composer.captureInsertion()
+    composer.clear()
     const setState = vi.fn()
-    const latestDraftRef = { current: '' }
 
-    commitTranscript({
+    commit({
+      composer,
       transcript: 'recognized text',
       baseDraft: 'original draft',
-      expectedDraft: 'original draft live text',
-      requireUnchanged: true,
-      settings: { ...DEFAULT_EARS_SETTINGS, polishingEnabled: false },
-      remote: { polish: vi.fn() } as never,
+      insertionSpan,
       setState,
-      latestDraftRef,
-      actionsRef: { current: { setDraft } },
-      polishAbortRef: { current: null }
+      latestDraftRef: { current: '' }
     })
 
-    expect(setDraft).toHaveBeenCalledWith('recognized text')
-    expect(latestDraftRef.current).toBe('recognized text')
-    expect(setState).toHaveBeenCalledWith('idle')
-  })
-
-  it('does not overwrite a manual edit after live recognition updates the draft', () => {
-    const setDraft = vi.fn()
-    const setState = vi.fn()
-    const latestDraftRef = { current: 'manual edit' }
-
-    commitTranscript({
-      transcript: 'recognized text',
-      baseDraft: 'original draft',
-      expectedDraft: 'original draft recognized text',
-      requireUnchanged: true,
-      settings: DEFAULT_EARS_SETTINGS,
-      remote: { polish: vi.fn() } as never,
-      setState,
-      latestDraftRef,
-      actionsRef: { current: { setDraft } },
-      polishAbortRef: { current: null }
-    })
-
-    expect(setDraft).not.toHaveBeenCalled()
+    expect(composer.draft).toBe('recognized text')
     expect(setState).toHaveBeenCalledWith('idle')
   })
 
   it('does not apply a late polish result after the user edits the draft', async () => {
-    const setDraft = vi.fn()
+    const composer = createComposer({ text: 'original draft' })
     const setState = vi.fn()
-    const latestDraftRef = { current: 'original draft' }
     let resolvePolish: ((result: { ok: boolean; value?: RemoteTextResult }) => void) | undefined
     const polish = vi.fn(() => new Promise<{ ok: boolean; value?: RemoteTextResult }>((resolve) => {
       resolvePolish = resolve
     }))
-    const remote = { polish } as never
-    const settings = { ...DEFAULT_EARS_SETTINGS, polishingEnabled: true, polishProvider: 'provider', polishModel: 'model' }
 
-    commitTranscript({
+    commit({
+      composer,
       transcript: 'recognized text',
       baseDraft: 'original draft',
-      requireUnchanged: false,
-      settings,
-      remote: remote as never,
-      setState,
-      latestDraftRef,
-      actionsRef: { current: { setDraft } },
-      polishAbortRef: { current: null }
+      insertionSpan: composer.captureInsertion(),
+      settings: POLISH_ON,
+      remote: { polish },
+      setState
     })
-    expect(setDraft).toHaveBeenCalledWith('original draft recognized text')
+    expect(composer.draft).toBe('original draft recognized text')
     expect(setState).toHaveBeenCalledWith('polishing')
 
-    latestDraftRef.current = 'manual edit'
+    composer.edit('original draft recognized text manual edit')
     resolvePolish?.({ ok: true, value: { status: 'ok', text: 'polished text' } })
     await vi.waitFor(() => expect(setState).toHaveBeenLastCalledWith('idle'))
 
-    expect(setDraft).toHaveBeenCalledTimes(1)
-    expect(latestDraftRef.current).toBe('manual edit')
+    expect(composer.draft).toBe('original draft recognized text manual edit')
+  })
+
+  it('replaces only the inserted transcript when polish succeeds', async () => {
+    const composer = createComposer({ quote: '引用', text: ' ', caret: 2 })
+    const baseDraft = composer.draft
+    const setState = vi.fn()
+    let resolvePolish: ((result: { ok: boolean; value?: RemoteTextResult }) => void) | undefined
+    const polish = vi.fn(() => new Promise<{ ok: boolean; value?: RemoteTextResult }>((resolve) => {
+      resolvePolish = resolve
+    }))
+    const insertSpy = vi.spyOn(composer, 'insertText')
+
+    commit({
+      composer,
+      transcript: '原始转写',
+      baseDraft,
+      insertionSpan: composer.captureInsertion(),
+      settings: POLISH_ON,
+      remote: { polish },
+      setState
+    })
+    expect(composer.draft).toBe('> 引用 原始转写')
+    expect(insertSpy).toHaveBeenCalledTimes(1)
+
+    resolvePolish?.({ ok: true, value: { status: 'ok', text: '整理后的转写' } })
+    await vi.waitFor(() => expect(setState).toHaveBeenLastCalledWith('idle'))
+
+    expect(composer.quoteText).toBe('引用')
+    expect(composer.draft).toBe('> 引用 整理后的转写')
+    expect(insertSpy).toHaveBeenLastCalledWith('整理后的转写', { start: 2, end: 6, draftRev: 1 })
   })
 
   it('still applies polish when the composer has not flushed the committed raw draft', async () => {
-    const setDraft = vi.fn()
+    const composer = createComposer({ text: 'original draft' })
     const setState = vi.fn()
-    const latestDraftRef = { current: 'original draft' }
     let resolvePolish: ((result: { ok: boolean; value?: RemoteTextResult }) => void) | undefined
     const polish = vi.fn(() => new Promise<{ ok: boolean; value?: RemoteTextResult }>((resolve) => {
       resolvePolish = resolve
     }))
-    const settings = { ...DEFAULT_EARS_SETTINGS, polishingEnabled: true, polishProvider: 'provider', polishModel: 'model' }
+    const latestDraftRef = { current: 'original draft' }
 
-    commitTranscript({
+    commit({
+      composer,
       transcript: 'recognized text',
       baseDraft: 'original draft',
-      requireUnchanged: false,
-      settings,
-      remote: { polish } as never,
+      insertionSpan: composer.captureInsertion(),
+      settings: POLISH_ON,
+      remote: { polish },
       setState,
-      latestDraftRef,
-      actionsRef: { current: { setDraft } },
-      polishAbortRef: { current: null }
+      latestDraftRef
     })
     latestDraftRef.current = 'original draft'
     resolvePolish?.({ ok: true, value: { status: 'ok', text: 'polished text' } })
-    await vi.waitFor(() => expect(setDraft).toHaveBeenLastCalledWith('original draft polished text'))
-    expect(setState).toHaveBeenLastCalledWith('idle')
+    await vi.waitFor(() => expect(setState).toHaveBeenLastCalledWith('idle'))
+
+    expect(composer.draft).toBe('original draft polished text')
   })
 
   it('does not restore polish after an initially empty draft is cleared', async () => {
-    const setDraft = vi.fn()
+    const composer = createComposer({ text: '' })
     const setState = vi.fn()
-    const latestDraftRef = { current: '' }
     let resolvePolish: ((result: { ok: boolean; value?: RemoteTextResult }) => void) | undefined
     const polish = vi.fn(() => new Promise<{ ok: boolean; value?: RemoteTextResult }>((resolve) => {
       resolvePolish = resolve
     }))
-    const settings = { ...DEFAULT_EARS_SETTINGS, polishingEnabled: true, polishProvider: 'provider', polishModel: 'model' }
 
-    commitTranscript({
+    commit({
+      composer,
       transcript: 'recognized text',
       baseDraft: '',
-      requireUnchanged: false,
-      settings,
-      remote: { polish } as never,
-      setState,
-      latestDraftRef,
-      actionsRef: { current: { setDraft } },
-      polishAbortRef: { current: null }
+      insertionSpan: composer.captureInsertion(),
+      settings: POLISH_ON,
+      remote: { polish },
+      setState
     })
-    expect(setDraft).toHaveBeenCalledWith('recognized text')
-    latestDraftRef.current = ''
+    expect(composer.draft).toBe('recognized text')
+    composer.clear()
     resolvePolish?.({ ok: true, value: { status: 'ok', text: 'polished text' } })
     await vi.waitFor(() => expect(setState).toHaveBeenLastCalledWith('idle'))
 
-    expect(setDraft).toHaveBeenCalledTimes(1)
-    expect(latestDraftRef.current).toBe('')
+    expect(composer.draft).toBe('')
   })
 
   it('does not apply polish after the cleared draft is cleared again', async () => {
-    const setDraft = vi.fn()
+    const composer = createComposer({ text: 'original draft' })
+    const insertionSpan = composer.captureInsertion()
+    composer.clear()
     const setState = vi.fn()
-    const latestDraftRef = { current: '' }
     let resolvePolish: ((result: { ok: boolean; value?: RemoteTextResult }) => void) | undefined
     const polish = vi.fn(() => new Promise<{ ok: boolean; value?: RemoteTextResult }>((resolve) => {
       resolvePolish = resolve
     }))
-    const settings = { ...DEFAULT_EARS_SETTINGS, polishingEnabled: true, polishProvider: 'provider', polishModel: 'model' }
 
-    commitTranscript({
+    commit({
+      composer,
       transcript: 'recognized text',
       baseDraft: 'original draft',
-      requireUnchanged: true,
-      settings,
-      remote: { polish } as never,
+      insertionSpan,
+      settings: POLISH_ON,
+      remote: { polish },
       setState,
-      latestDraftRef,
-      actionsRef: { current: { setDraft } },
-      polishAbortRef: { current: null }
+      latestDraftRef: { current: '' }
     })
-    expect(setDraft).toHaveBeenCalledWith('recognized text')
-    latestDraftRef.current = ''
+    expect(composer.draft).toBe('recognized text')
+    composer.clear()
     resolvePolish?.({ ok: true, value: { status: 'ok', text: 'polished text' } })
     await vi.waitFor(() => expect(setState).toHaveBeenLastCalledWith('idle'))
 
-    expect(setDraft).toHaveBeenCalledTimes(1)
-    expect(latestDraftRef.current).toBe('')
+    expect(composer.draft).toBe('')
   })
 
   it('keeps the raw draft and shows an error when the polish RPC fails', async () => {
-    const setDraft = vi.fn()
+    const composer = createComposer({ text: 'original draft' })
     const setState = vi.fn()
-    const latestDraftRef = { current: 'original draft' }
     const polish = vi.fn(async () => ({ ok: false as const, error: { code: 'HOST_FAILURE', message: 'unavailable', details: {} } }))
-    const settings = { ...DEFAULT_EARS_SETTINGS, polishingEnabled: true, polishProvider: 'provider', polishModel: 'model' }
 
-    commitTranscript({
+    commit({
+      composer,
       transcript: 'recognized text',
       baseDraft: 'original draft',
-      requireUnchanged: false,
-      settings,
-      remote: { polish } as never,
-      setState,
-      latestDraftRef,
-      actionsRef: { current: { setDraft } },
-      polishAbortRef: { current: null }
+      insertionSpan: composer.captureInsertion(),
+      settings: POLISH_ON,
+      remote: { polish },
+      setState
     })
     await vi.waitFor(() => expect(setState).toHaveBeenLastCalledWith('polish-error', 'unavailable'))
-    expect(setDraft).toHaveBeenCalledTimes(1)
-    expect(setDraft).toHaveBeenCalledWith('original draft recognized text')
+
+    expect(composer.draft).toBe('original draft recognized text')
   })
 
   it('forwards polish error details and params into the voice session snapshot', async () => {
     const session = new VoiceInputSession()
-    const setDraft = vi.fn()
-    const latestDraftRef = { current: 'original draft' }
-    const settings = { ...DEFAULT_EARS_SETTINGS, polishingEnabled: true, polishProvider: 'provider', polishModel: 'model' }
+    const composer = createComposer({ text: 'original draft' })
 
-    commitTranscript({
+    commit({
+      composer,
       transcript: 'recognized text',
       baseDraft: 'original draft',
-      requireUnchanged: false,
-      settings,
+      insertionSpan: composer.captureInsertion(),
+      settings: POLISH_ON,
       remote: {
         polish: vi.fn(async () => ({
           ok: true as const,
@@ -238,11 +357,8 @@ describe('voice draft flow', () => {
             params: { detail: 'route unavailable' }
           }
         }))
-      } as never,
-      setState: createVoiceStateSetter(session),
-      latestDraftRef,
-      actionsRef: { current: { setDraft } },
-      polishAbortRef: { current: null }
+      },
+      setState: createVoiceStateSetter(session)
     })
 
     await vi.waitFor(() => expect(session.getSnapshot().state).toBe('polish-error'))
@@ -256,35 +372,30 @@ describe('voice draft flow', () => {
   })
 
   it('does not start polishing after the voice task is discarded', () => {
-    const setDraft = vi.fn()
+    const composer = createComposer({ text: 'original draft' })
     const setState = vi.fn()
-    const latestDraftRef = { current: 'original draft' }
     const polish = vi.fn()
-    const settings = { ...DEFAULT_EARS_SETTINGS, polishingEnabled: true, polishProvider: 'provider', polishModel: 'model' }
 
-    commitTranscript({
+    commit({
+      composer,
       transcript: 'recognized text',
       baseDraft: 'original draft',
-      requireUnchanged: false,
-      settings,
-      remote: { polish } as never,
+      insertionSpan: composer.captureInsertion(),
+      settings: POLISH_ON,
+      remote: { polish },
       setState,
-      latestDraftRef,
-      actionsRef: { current: { setDraft } },
-      polishAbortRef: { current: null },
       isCurrent: () => false
     })
 
-    expect(setDraft).toHaveBeenCalledWith('original draft recognized text')
+    expect(composer.draft).toBe('original draft recognized text')
     expect(polish).not.toHaveBeenCalled()
     expect(setState).toHaveBeenCalledWith('idle')
     expect(setState).not.toHaveBeenCalledWith('polishing')
   })
 
   it('does not publish an idle state after polishing is aborted', async () => {
-    const setDraft = vi.fn()
+    const composer = createComposer({ text: 'original draft' })
     const setState = vi.fn()
-    const latestDraftRef = { current: 'original draft' }
     let signal: AbortSignal | undefined
     const polish = vi.fn((_transcript: string, _provider: string, _model: string, _reasoningEffort: string, nextSignal: AbortSignal) => {
       signal = nextSignal
@@ -292,19 +403,16 @@ describe('voice draft flow', () => {
         nextSignal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
       })
     })
-    const remote = { polish } as never
     const polishAbortRef = { current: null as AbortController | null }
-    const settings = { ...DEFAULT_EARS_SETTINGS, polishingEnabled: true, polishProvider: 'provider', polishModel: 'model' }
 
-    commitTranscript({
+    commit({
+      composer,
       transcript: 'recognized text',
       baseDraft: 'original draft',
-      requireUnchanged: false,
-      settings,
-      remote,
+      insertionSpan: composer.captureInsertion(),
+      settings: POLISH_ON,
+      remote: { polish },
       setState,
-      latestDraftRef,
-      actionsRef: { current: { setDraft } },
       polishAbortRef
     })
     await vi.waitFor(() => expect(signal).toBeDefined())
@@ -317,25 +425,22 @@ describe('voice draft flow', () => {
   })
 
   it('ignores a late polish result when the remote ignores cancellation', async () => {
-    const setDraft = vi.fn()
+    const composer = createComposer({ text: 'original draft' })
     const setState = vi.fn()
-    const latestDraftRef = { current: 'original draft' }
     let resolvePolish: ((result: { ok: true; value: string }) => void) | undefined
     const polish = vi.fn(() => new Promise<{ ok: true; value: string }>((resolve) => {
       resolvePolish = resolve
     }))
     const polishAbortRef = { current: null as AbortController | null }
-    const settings = { ...DEFAULT_EARS_SETTINGS, polishingEnabled: true, polishProvider: 'provider', polishModel: 'model' }
 
-    commitTranscript({
+    commit({
+      composer,
       transcript: 'recognized text',
       baseDraft: 'original draft',
-      requireUnchanged: false,
-      settings,
-      remote: { polish } as never,
+      insertionSpan: composer.captureInsertion(),
+      settings: POLISH_ON,
+      remote: { polish },
       setState,
-      latestDraftRef,
-      actionsRef: { current: { setDraft } },
       polishAbortRef
     })
     await vi.waitFor(() => expect(polishAbortRef.current).not.toBeNull())
@@ -343,77 +448,143 @@ describe('voice draft flow', () => {
     resolvePolish?.({ ok: true, value: { status: 'ok', text: 'late polished text' } })
     await Promise.resolve()
 
-    expect(setDraft).toHaveBeenCalledTimes(1)
-    expect(latestDraftRef.current).toBe('original draft recognized text')
+    expect(composer.draft).toBe('original draft recognized text')
   })
 
   it('asks the Host to polish when polishing is on even if the local route pair is empty', () => {
-    const setDraft = vi.fn()
+    const composer = createComposer({ text: 'original draft' })
     const setState = vi.fn()
-    const latestDraftRef = { current: 'original draft' }
     const polish = vi.fn(async () => ({ ok: true as const, value: { status: 'ok' as const, text: '整理后的文本' } }))
 
-    commitTranscript({
+    commit({
+      composer,
       transcript: 'recognized text',
       baseDraft: 'original draft',
-      requireUnchanged: false,
+      insertionSpan: composer.captureInsertion(),
       settings: { ...DEFAULT_EARS_SETTINGS, polishingEnabled: true },
-      remote: { polish } as never,
-      setState,
-      latestDraftRef,
-      actionsRef: { current: { setDraft } },
-      polishAbortRef: { current: null }
+      remote: { polish },
+      setState
     })
 
-    expect(setDraft).toHaveBeenCalledWith('original draft recognized text')
     expect(polish).toHaveBeenCalledWith('recognized text', '', '', '', expect.any(AbortSignal))
     expect(setState).toHaveBeenCalledWith('polishing')
   })
 
   it('does not flash a polishing state when polishing is disabled', () => {
-    const setDraft = vi.fn()
+    const composer = createComposer({ text: 'original draft' })
     const setState = vi.fn()
-    const latestDraftRef = { current: 'original draft' }
     const polish = vi.fn()
 
-    commitTranscript({
+    commit({
+      composer,
       transcript: 'recognized text',
       baseDraft: 'original draft',
-      requireUnchanged: false,
-      settings: { ...DEFAULT_EARS_SETTINGS, polishingEnabled: false },
-      remote: { polish } as never,
-      setState,
-      latestDraftRef,
-      actionsRef: { current: { setDraft } },
-      polishAbortRef: { current: null }
+      insertionSpan: composer.captureInsertion(),
+      settings: NO_POLISH,
+      remote: { polish },
+      setState
     })
 
-    expect(setDraft).toHaveBeenCalledWith('original draft recognized text')
+    expect(composer.draft).toBe('original draft recognized text')
     expect(polish).not.toHaveBeenCalled()
     expect(setState).toHaveBeenCalledWith('idle')
     expect(setState).not.toHaveBeenCalledWith('polishing')
   })
 
+  it('rejects an applied span whose draft revision is stale', () => {
+    const composer = createComposer({ text: 'original draft' })
+    const session = createSession('original draft', composer.captureInsertion())
+    expect(applyLiveTranscript({
+      actions: composer,
+      session,
+      latestDraft: composer.draft,
+      transcript: 'recognized text'
+    })).toBe(true)
+    composer.edit('manual edit')
+    const setState = vi.fn()
+    const polish = vi.fn()
+
+    commit({
+      composer,
+      transcript: 'recognized text',
+      baseDraft: 'original draft',
+      appliedSpan: session.rawSpan ?? undefined,
+      settings: POLISH_ON,
+      remote: { polish },
+      setState
+    })
+
+    expect(composer.draft).toBe('manual edit')
+    expect(polish).not.toHaveBeenCalled()
+    expect(setState).toHaveBeenCalledWith('idle')
+  })
+})
+
+describe('insertion separators', () => {
   it('keeps draft spacing predictable', () => {
-    expect(appendToDraft('', 'hello')).toBe('hello')
-    expect(appendToDraft('hello', 'world')).toBe('hello world')
-    expect(appendToDraft('hello ', 'world')).toBe('hello world')
-    expect(appendToDraft('hello', ' world')).toBe('hello world')
+    expect(insertionSeparator('', 0, 'hello')).toBe('')
+    expect(insertionSeparator('hello', 5, 'world')).toBe(' ')
+    expect(insertionSeparator('hello ', 6, 'world')).toBe('')
+    expect(insertionSeparator('hello', 5, ' world')).toBe('')
   })
 
-  it('appends CJK transcripts without an interposed space', () => {
-    expect(appendToDraft('你好', '世界')).toBe('你好世界')
-    expect(appendToDraft('写完了。', '睡觉')).toBe('写完了。睡觉')
+  it('joins CJK transcripts without an interposed space', () => {
+    expect(insertionSeparator('你好', 2, '世界')).toBe('')
+    expect(insertionSeparator('写完了。', 4, '睡觉')).toBe('')
   })
 
-  it('returns the draft written by a live recognition update', () => {
-    const setDraft = vi.fn()
-    const latestDraftRef = { current: 'original draft' }
+  it('does not add a separator after a quote and its trailing space', () => {
+    expect(insertionSeparator('> 引用 ', 2, '接下来')).toBe('')
+  })
+})
 
-    const nextDraft = updateDraft('original draft', 'recognized text', latestDraftRef, { current: { setDraft } })
+describe('live recognition insertion', () => {
+  it('inserts cumulative transcripts by replacing only its own span', () => {
+    const composer = createComposer({ text: 'hello' })
+    const session = createSession('hello', composer.captureInsertion())
 
-    expect(nextDraft).toBe('original draft recognized text')
-    expect(latestDraftRef.current).toBe(nextDraft)
-    expect(setDraft).toHaveBeenCalledWith(nextDraft)
+    expect(applyLiveTranscript({ actions: composer, session, latestDraft: 'hello', transcript: 'world' })).toBe(true)
+    expect(composer.draft).toBe('hello world')
+
+    expect(applyLiveTranscript({ actions: composer, session, latestDraft: 'hello world', transcript: 'world again' })).toBe(true)
+    expect(composer.draft).toBe('hello world again')
+    expect(session.rawSpan).toMatchObject({ start: 6, end: 17, draftRev: 2 })
+  })
+
+  it('keeps cumulative CJK interim text without duplicating earlier segments', () => {
+    const composer = createComposer({ text: '' })
+    const session = createSession('', composer.captureInsertion())
+
+    expect(applyLiveTranscript({ actions: composer, session, latestDraft: '', transcript: '你好' })).toBe(true)
+    expect(applyLiveTranscript({ actions: composer, session, latestDraft: '你好', transcript: '你好世界' })).toBe(true)
+    expect(composer.draft).toBe('你好世界')
+  })
+
+  it('stops writing after a manual edit but restarts after the composer is cleared', () => {
+    const composer = createComposer({ text: 'draft' })
+    const session = createSession('draft', composer.captureInsertion())
+
+    expect(applyLiveTranscript({ actions: composer, session, latestDraft: 'draft', transcript: 'first' })).toBe(true)
+    expect(composer.draft).toBe('draft first')
+
+    composer.edit('manual edit')
+    expect(applyLiveTranscript({ actions: composer, session, latestDraft: 'manual edit', transcript: 'second' })).toBe(false)
+    expect(composer.draft).toBe('manual edit')
+
+    composer.clear()
+    expect(applyLiveTranscript({ actions: composer, session, latestDraft: '', transcript: 'restarted' })).toBe(true)
+    expect(composer.draft).toBe('restarted')
+    expect(session.rawSpan).toMatchObject({ start: 0, end: 9 })
+  })
+
+  it('preserves the quote when streaming text follows it', () => {
+    const composer = createComposer({ quote: '引用', text: ' ', caret: 2 })
+    const session = createSession(composer.draft, composer.captureInsertion())
+
+    expect(applyLiveTranscript({ actions: composer, session, latestDraft: composer.draft, transcript: '你好' })).toBe(true)
+    expect(applyLiveTranscript({ actions: composer, session, latestDraft: composer.draft, transcript: '你好世界' })).toBe(true)
+
+    expect(composer.quoteText).toBe('引用')
+    expect(composer.draft).toBe('> 引用 你好世界')
   })
 })
