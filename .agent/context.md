@@ -54,7 +54,7 @@ Browser (`exports["./client"]`)
   ├─ Web Speech live recognition
   ├─ MediaRecorder capture for final ASR backends
   ├─ dedicated `settings.section` page (id `dsh-ears`, order 16)
-  └─ `inputActions.setDraft()` with stale-result protection
+  └─ revision-guarded `inputActions.captureInsertion()` / `insertText()` span writes
 ```
 
 ## ASR architecture
@@ -90,7 +90,7 @@ This reverses D-014's dsh credential-reference model for the cloud ASR surface. 
 
 ## Draft and polishing flow
 
-`src/client/voice-flow.ts` is shared by the microphone and tests. Final ASR refuses to overwrite a draft the user changed while transcription was pending. The recognition bar names each stage on the dock card. Polishing runs when `polishingEnabled` is on; an empty local provider/model pair asks the Host to use dsh's `agent-default-model` selection, including its reasoning setting. A complete local pair still takes precedence, and an explicit local reasoning value overrides the Agent default. The raw transcript is written first. A late polish result applies only if the composer still holds that raw draft or the pre-transcript base. A route failure stays on the bar as `polish-error` and keeps the raw text.
+`src/client/voice-flow.ts` is shared by the microphone and tests. Draft edits go through revision-guarded `inputActions.captureInsertion()` / `insertText()` spans instead of replacing the whole draft, so atomic composer nodes such as quotes and reference chips stay intact. Final ASR refuses to insert over a draft the user changed while transcription was pending; clearing the composer is an intentional reset. Streaming recognition replaces only its own inserted span, and a late polish result replaces only that session's transcript span while its revision is current. The recognition bar names each stage on the dock card. Polishing runs when `polishingEnabled` is on; an empty local provider/model pair asks the Host to use dsh's `agent-default-model` selection, including its reasoning setting. A complete local pair still takes precedence, and an explicit local reasoning value overrides the Agent default. The raw transcript is written first. A route failure stays on the bar as `polish-error` and keeps the raw text.
 
 Host `transcribe()` and `polish()` return the strict `RemoteTextResult` union: `{ status: 'ok', text }` for completed work or `{ status: 'error', code, message, params? }` for a business failure. Business failures are result values because the Remote gateway normalizes arbitrary thrown errors; caller cancellation and Typert `RemoteError` values remain thrown so gateway cancellation and boundary policy stay authoritative. The browser carries recognized error codes and interpolation parameters through `VoiceInputSession`, then localizes the microphone tooltip and recognition card from the active `settings.dshEars` catalog. Unknown codes or missing interpolation data fall back to the supplied diagnostic or the generic voice error.
 
@@ -122,7 +122,7 @@ Browser Client
   ├─ Web Speech live session OR MediaRecorder final capture
   ├─ conversation.input.right (idle microphone)
   ├─ conversation.input.dock (active recognition card + waveform)
-  ├─ inputActions.setDraft()
+  ├─ inputActions.captureInsertion() / insertText()
   └─ dshEars/transcribe + dshEars/polish ──> Host
                                              ├─ dsh ctx.llm
                                              ├─ whisper worker process (native)

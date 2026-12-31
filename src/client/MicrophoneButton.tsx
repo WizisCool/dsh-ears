@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
-import type { InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { InputActions, InputState, TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { effectiveRecognitionLanguage, effectiveRecordingSeconds } from '../config.js'
 import { isEarsErrorCode } from '../errors.js'
@@ -13,10 +13,11 @@ import { WebSpeechSession, isWebSpeechAvailable } from '../asr/web-speech.js'
 import type { EarsRemote } from '../remote.js'
 import styles from './MicrophoneButton.module.css'
 import { base64ByteLength, classifyVoiceFailure, failureMessage, isTrivialRecording, remoteFailureDetail, remoteFailureParams } from './voice-error.js'
-import { commitTranscript, updateDraft } from './voice-flow.js'
+import { applyLiveTranscript, commitTranscript } from './voice-flow.js'
+import type { LiveDraftSession } from './voice-flow.js'
 import { matchesShortcut } from '../shortcut.js'
 import { fallbackTranslate, localizedErrorText, type Translate } from './settings-locale.js'
-import { resolveCaptureBackend, isSupersededMediaCapture, reuseInFlightPromise, settleWithin, shouldAbandonPendingCapture, webSpeechCommittedTranscript } from './voice-capture.js'
+import { resolveCaptureBackend, isSupersededMediaCapture, reuseInFlightPromise, settleWithin, shouldAbandonPendingCapture } from './voice-capture.js'
 import { micUnavailableReason, type MicUnavailableReason } from './mic-availability.js'
 import type { BackendHook, WhisperModelHook } from './settings-controller.js'
 import { playClick, resumeSounds, retainSounds } from './sounds.js'
@@ -49,10 +50,10 @@ export function MicrophoneButton({ useInput, inputActions, remote, useEarsSettin
   const realtimeCaptureRef = useRef<RealtimeAudioCaptureSession | null>(null)
   const realtimeRemoteSessionIdRef = useRef<string | null>(null)
   const realtimeStartAbortRef = useRef<AbortController | null>(null)
-  const realtimeBaseDraftRef = useRef('')
-  const realtimeDraftRef = useRef('')
+  const realtimeSessionRef = useRef<LiveDraftSession | null>(null)
   const levelMonitorRef = useRef<AudioLevelMonitor | null>(null)
   const mediaBaseDraftRef = useRef('')
+  const mediaInsertionRef = useRef<TokenSpan | null>(null)
   const mediaStartedAtRef = useRef(0)
   const mediaStartCancelledRef = useRef(false)
   const mediaStartGenerationRef = useRef(0)
@@ -230,10 +231,14 @@ export function MicrophoneButton({ useInput, inputActions, remote, useEarsSettin
   }
 
   const startWebSpeech = () => {
-    let baseDraft = draft
     // Supersede any pending media capture before starting Web Speech.
     mediaStartGenerationRef.current += 1
-    let sessionDraft = baseDraft
+    const liveSession: LiveDraftSession = {
+      baseDraft: draft,
+      insertionSpan: actionsRef.current.captureInsertion(),
+      live: null,
+      rawSpan: null
+    }
     let failed = false
     mediaStartCancelledRef.current = false
     setState('starting')
@@ -258,14 +263,14 @@ export function MicrophoneButton({ useInput, inputActions, remote, useEarsSettin
     }
 
     const updateLiveDraft = (text: string) => {
-      const currentDraft = latestDraftRef.current
-      if (currentDraft !== sessionDraft) {
-        if (currentDraft.trim() !== '') return
-        // Treat clearing the composer as the new insertion point for this
-        // recognition session rather than restoring the old draft.
-        baseDraft = ''
-      }
-      sessionDraft = updateDraft(baseDraft, text, latestDraftRef, actionsRef)
+      const transcript = text.trim()
+      if (transcript === '') return
+      applyLiveTranscript({
+        actions: actionsRef.current,
+        session: liveSession,
+        latestDraft: latestDraftRef.current,
+        transcript
+      })
     }
 
     try {
@@ -287,17 +292,29 @@ export function MicrophoneButton({ useInput, inputActions, remote, useEarsSettin
           levelMonitorRef.current?.stop()
           levelMonitorRef.current = null
           speechSessionRef.current = null
-          const transcript = webSpeechCommittedTranscript({ sessionText: text, sessionDraft, baseDraft })
+          const transcript = text.trim() !== '' ? text.trim() : (liveSession.live?.text.trim() ?? '')
           if (failed || transcript === '') {
             if (!failed) setState('idle')
             return
           }
           const epoch = voiceSession.captureEpoch()
+          if (liveSession.live !== null && liveSession.live.text !== transcript) {
+            const updated = applyLiveTranscript({
+              actions: actionsRef.current,
+              session: liveSession,
+              latestDraft: latestDraftRef.current,
+              transcript
+            })
+            if (!updated) {
+              setState('idle')
+              return
+            }
+          }
           commitTranscript({
             transcript,
-            baseDraft,
-            expectedDraft: sessionDraft,
-            requireUnchanged: true,
+            baseDraft: liveSession.baseDraft,
+            insertionSpan: liveSession.insertionSpan,
+            ...(liveSession.live === null ? {} : { appliedSpan: liveSession.rawSpan ?? undefined }),
             settings: settingsRef.current,
             remote,
             setState,
@@ -354,14 +371,24 @@ export function MicrophoneButton({ useInput, inputActions, remote, useEarsSettin
           setState('idle')
           return
         }
-        const baseDraft = realtimeBaseDraftRef.current
-        updateDraft(baseDraft, transcript, latestDraftRef, actionsRef)
+        const liveSession = realtimeSessionRef.current
+        if (liveSession !== null && liveSession.live !== null && liveSession.live.text !== transcript) {
+          const updated = applyLiveTranscript({
+            actions: actionsRef.current,
+            session: liveSession,
+            latestDraft: latestDraftRef.current,
+            transcript
+          })
+          if (!updated) {
+            setState('idle')
+            return
+          }
+        }
         commitTranscript({
           transcript,
-          baseDraft,
-          expectedDraft: latestDraftRef.current,
-          requireUnchanged: true,
-          transcriptAlreadyApplied: true,
+          baseDraft: liveSession?.baseDraft ?? '',
+          insertionSpan: liveSession?.insertionSpan ?? null,
+          ...(liveSession !== null && liveSession.live !== null ? { appliedSpan: liveSession.rawSpan ?? undefined } : {}),
           settings: settingsRef.current,
           remote,
           setState,
@@ -373,7 +400,10 @@ export function MicrophoneButton({ useInput, inputActions, remote, useEarsSettin
       } catch (error) {
         if (mountedRef.current && !controller.signal.aborted) applyVoiceFailure(voiceSession, 'asr', error)
       } finally {
-        if (realtimeCaptureRef.current === capture) realtimeCaptureRef.current = null
+        if (realtimeCaptureRef.current === capture) {
+          realtimeCaptureRef.current = null
+          realtimeSessionRef.current = null
+        }
         if (realtimeRemoteSessionIdRef.current === sessionId) realtimeRemoteSessionIdRef.current = null
         if (transcribeAbortRef.current === controller) transcribeAbortRef.current = null
         void remote.cancelRealtime(sessionId)
@@ -383,6 +413,7 @@ export function MicrophoneButton({ useInput, inputActions, remote, useEarsSettin
 
   const startRealtimeRecording = async () => {
     const baseDraft = draft
+    const insertionSpan = actionsRef.current.captureInsertion()
     const startController = new AbortController()
     realtimeStartAbortRef.current = startController
     const generation = ++mediaStartGenerationRef.current
@@ -407,19 +438,20 @@ export function MicrophoneButton({ useInput, inputActions, remote, useEarsSettin
       const epoch = voiceSession.captureEpoch()
       realtimeCaptureRef.current = capture
       realtimeRemoteSessionIdRef.current = started.value.sessionId
-      realtimeBaseDraftRef.current = baseDraft
-      realtimeDraftRef.current = baseDraft
+      const liveSession: LiveDraftSession = { baseDraft, insertionSpan, live: null, rawSpan: null }
+      realtimeSessionRef.current = liveSession
       capture.start(async (audioBase64) => {
         const result = await remote.sendRealtimeAudio(sessionId!, audioBase64)
         if (!mountedRef.current || !voiceSession.isCurrentEpoch(epoch)) return
         if (!result.ok) throw result.error
         const transcript = result.value.text.trim()
         if (transcript === '') return
-        if (latestDraftRef.current !== realtimeDraftRef.current) {
-          if (latestDraftRef.current.trim() !== '') return
-          realtimeBaseDraftRef.current = ''
-        }
-        realtimeDraftRef.current = updateDraft(realtimeBaseDraftRef.current, transcript, latestDraftRef, actionsRef)
+        applyLiveTranscript({
+          actions: actionsRef.current,
+          session: liveSession,
+          latestDraft: latestDraftRef.current,
+          transcript
+        })
       })
       setState('recording')
       armRecordingTimer(recordingTimerRef, effectiveRecordingSeconds(settingsRef.current), () => void stopRecording())
@@ -432,7 +464,10 @@ export function MicrophoneButton({ useInput, inputActions, remote, useEarsSettin
     } catch (error) {
       capture?.abort()
       if (sessionId !== undefined) await remote.cancelRealtime(sessionId)
-      if (realtimeCaptureRef.current === capture) realtimeCaptureRef.current = null
+      if (realtimeCaptureRef.current === capture) {
+        realtimeCaptureRef.current = null
+        realtimeSessionRef.current = null
+      }
       if (realtimeRemoteSessionIdRef.current === sessionId) realtimeRemoteSessionIdRef.current = null
       const ownsStart = realtimeStartAbortRef.current === startController
       if (ownsStart) realtimeStartAbortRef.current = null
@@ -472,6 +507,7 @@ export function MicrophoneButton({ useInput, inputActions, remote, useEarsSettin
     levelMonitorRef.current?.stop()
     levelMonitorRef.current = null
     const baseDraft = mediaBaseDraftRef.current
+    const insertionSpan = mediaInsertionRef.current
     const startedAt = mediaStartedAtRef.current
     const mediaBackend = mediaBackendRef.current
     mediaBackendRef.current = null
@@ -517,7 +553,7 @@ export function MicrophoneButton({ useInput, inputActions, remote, useEarsSettin
       commitTranscript({
         transcript: result.value.text,
         baseDraft,
-        requireUnchanged: true,
+        insertionSpan,
         settings: settingsRef.current,
         remote,
         setState,
@@ -537,6 +573,7 @@ export function MicrophoneButton({ useInput, inputActions, remote, useEarsSettin
 
   const startMediaRecording = async (backend: MediaCaptureBackend) => {
     const baseDraft = draft
+    const insertionSpan = actionsRef.current.captureInsertion()
     const generation = ++mediaStartGenerationRef.current
     mediaStartCancelledRef.current = false
     setState('starting')
@@ -550,6 +587,7 @@ export function MicrophoneButton({ useInput, inputActions, remote, useEarsSettin
       mediaSessionRef.current = session
       mediaBackendRef.current = backend
       mediaBaseDraftRef.current = baseDraft
+      mediaInsertionRef.current = insertionSpan
       mediaStartedAtRef.current = Date.now()
       session.start()
       setState('recording')

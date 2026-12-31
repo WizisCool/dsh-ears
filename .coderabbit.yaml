@@ -36,7 +36,7 @@ reviews:
         Polish reuses dsh ctx.llm route {provider, model} only (D-004). Do not propose plugin-owned LLM credentials.
     - path: "src/client/**"
       instructions: >
-        Client uses inputActions.setDraft() with stale-result protection and per-field auto-save (D-031). No Save/Discard suggestions.
+        Client writes composer text through revision-guarded inputActions.captureInsertion()/insertText() spans, never a whole-draft replacement, preserving atomic quote and reference nodes. Settings use per-field auto-save (D-031). No Save/Discard suggestions.
     - path: "tests/**"
       instructions: >
         Focused vitest suites mirroring shipped modules. Do not demand 80% docstring coverage.
